@@ -29,7 +29,7 @@ const TIPOS = [
   ["cic_over_under", "Over/under (sem estudo)"], ["cic_vo2", "VO2máx"], ["cic_3015", "Intervalado 30/15"],
   ["cic_sprint", "Sprints 30\""], ["cic_torque", "Torque em subida"], ["cic_xco", "Simulação XCO (sem estudo)"],
   ["cic_tecnica", "Técnica de MTB"], ["cic_teste_ftp", "Teste de FTP 20'"],
-  ["forca", "Força (academia)"],
+  ["forca", "Força · full body"],
   ["forca_inferior", "Força · membros inferiores"],
   ["forca_superior", "Força · membros superiores"],
   ["forca_empurrar", "Força · empurrar"],
@@ -1411,7 +1411,7 @@ function sugestaoGrade(w) {
   if (modalidade() === "ciclismo") return sugestaoCiclismo(w, dias);
   if (modalidade() === "forca") {           // só força: 2 a 4 dias de força, alternando o foco
     if (!dias.length) dias = [1, 3, 5];     // sem dias marcados: ter/qui/sáb
-    const focos = ["forca", "forca_inferior", "forca_superior", "forca_core"];
+    const focos = ["forca"];               // padrão do treinador: full body em todos os dias de força
     const mapa = {};
     dias.slice(0, 4).forEach((d, k) => { mapa[d] = focos[(k + w - 1) % focos.length]; });
     return mapa;
