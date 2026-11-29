@@ -573,6 +573,7 @@ function pintarPerfil() {
     ? `${dt.length} dia${dt.length > 1 ? "s" : ""}/semana pela rotina recente`
     : "sem corridas no periodo";
   pintarChipsDias(dt.map((d) => d.dia));
+  pintarChipsForca();
 
   // forma vinda do banco do AS Endurance Lab (quando o atleta esta na coleta)
   const fit = DADOS.lab && DADOS.lab.fitness;
@@ -1073,6 +1074,62 @@ function fmtHoras(min) {
   return `${h}:${String(m).padStart(2, "0")} h`;
 }
 
+// ---- dias de força do bloco (Corrida e força) ----
+// Marcados no Bloco, junto do objetivo da força. Em toda semana da grade: dia com corrida
+// recebe a força como segunda sessão ("+ força"); dia livre vira força full body.
+function chaveForcaDias() { return "forcaDias:" + ((DADOS && DADOS.athlete_id) || ""); }
+function diasForcaBloco() {
+  return [...document.querySelectorAll("#chips-forca input:checked")].map((c) => +c.dataset.dia);
+}
+function pintarChipsForca() {
+  const box = document.getElementById("chips-forca");
+  if (!box) return;
+  let salvos = [];
+  try { salvos = JSON.parse(localStorage.getItem(chaveForcaDias()) || "[]"); } catch (e) { salvos = []; }
+  box.innerHTML = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"].map((a, d) =>
+    `<label class="chip-dia"><input type="checkbox" data-dia="${d}" ${salvos.includes(d) ? "checked" : ""}><span>${a}</span></label>`).join("");
+  mostrarLinhaForcaDias();
+}
+function mostrarLinhaForcaDias() {
+  const l = document.getElementById("linha-forca-dias");
+  if (l) l.classList.toggle("oculto", modalidade() !== "mista");
+  const d = document.getElementById("dica-forca-dias");
+  if (!d) return;
+  const n = diasForcaBloco().length;
+  d.textContent = n ? `${n} dia${n > 1 ? "s" : ""} de força por semana, em todas as semanas do bloco.`
+    : "Sem dia marcado, as semanas saem só com corrida.";
+}
+function aplicarForcaDias(removidos) {
+  if (modalidade() !== "mista") return;
+  const dias = diasForcaBloco();
+  (removidos || []).forEach((d) => {            // dia desmarcado: sai a força full body que estava nele
+    document.querySelectorAll(`#dias select.forca2[data-dia2="${d}"]`).forEach((s2) => {
+      if (s2.value === "forca") { s2.value = ""; s2.classList.remove("ativo"); }
+    });
+    document.querySelectorAll(`#dias select[data-dia="${d}"]`).forEach((s) => {
+      if (s.value === "forca" && !eManual(+s.dataset.semana, d)) { s.value = ""; s.classList.remove("ativo"); }
+    });
+  });
+  document.querySelectorAll("#dias select[data-dia]").forEach((s) => {
+    const d = +s.dataset.dia, w = s.dataset.semana;
+    if (!dias.includes(d) || s.value.startsWith("forca")) return;
+    if (!s.value) {                              // dia livre: a força é o treino do dia
+      if (eManual(+w, d)) return;                // folga marcada à mão fica
+      s.value = "forca"; s.classList.add("ativo");
+      return;
+    }
+    const s2 = document.querySelector(`#dias select.forca2[data-semana2="${w}"][data-dia2="${d}"]`);
+    if (s2 && !s2.value) { s2.value = "forca"; s2.classList.add("ativo"); }
+  });
+  document.dispatchEvent(new CustomEvent("fases-mudou"));
+}
+document.addEventListener("change", (e) => {
+  if (!e.target.closest || !e.target.closest("#chips-forca")) return;
+  try { localStorage.setItem(chaveForcaDias(), JSON.stringify(diasForcaBloco())); } catch (err) { /* sem armazenamento */ }
+  mostrarLinhaForcaDias();
+  aplicarForcaDias(e.target.checked ? [] : [+e.target.dataset.dia]);
+});
+
 // chips editaveis com os dias de treino do atleta (detectados, ajustaveis)
 const ABREV_D = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
 
@@ -1488,6 +1545,7 @@ function aplicarSugestao() {
     s.value = mapa[s.dataset.dia] || "";
     s.classList.toggle("ativo", !!s.value);
   });
+  aplicarForcaDias();
 }
 
 function montarDias(preservar) {
@@ -1643,6 +1701,7 @@ function montarDias(preservar) {
       s2.value = origem.value; s2.classList.toggle("ativo", !!s2.value);
     });
   };
+  aplicarForcaDias();
 }
 
 // copia SÓ a força da semana w para a w+1. A corrida da semana seguinte não muda:
@@ -2305,6 +2364,7 @@ document.addEventListener("change", (e) => {
   if (e.target.name === "modalidade") {
     const g = document.getElementById("grupo-forca-obj");
     if (g) g.classList.toggle("oculto", modalidade() === "corrida");
+    mostrarLinhaForcaDias();
   }
 });
 function tiposVisiveis() {
