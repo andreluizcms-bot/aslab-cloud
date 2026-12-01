@@ -85,7 +85,12 @@ PONTE_ALUNOS = r"""
     const h = new Headers(opts.headers || {});
     h.set("x-gestao-sessao", TOKEN);
     opts.headers = h;
-    return real(FN + url, opts).catch(() => { throw new Error("Sem conexão com a nuvem. Confira a internet e tente de novo."); });
+    // a função pode estar fria no primeiro pedido: tenta de novo antes de desistir
+    const tenta = (t) => real(FN + url, opts).catch((e) => {
+      if (t >= 3) throw new Error("Sem conexão com a nuvem. Confira a internet e tente de novo.");
+      return new Promise((r) => setTimeout(r, 700 * (t + 1))).then(() => tenta(t + 1));
+    });
+    return tenta(0);
   };
 })();
 """
