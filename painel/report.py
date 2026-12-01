@@ -324,7 +324,7 @@ def coach_message(data):
     if data.get("bike_km",0)>=10:
         s.append(f"No pedal, mais {data['bike_km']:.0f} km. Bom trabalho cruzado.")
     if data.get("swim_km",0)>=2:
-        s.append(f"Na água, {data['swim_km']:.1f} km de natação.")
+        s.append(f"Na água, {data['swim_km']:.1f}".replace(".", ",") + " km de natação.")
     if data.get("str_n",0)>=4:
         s.append(f"E {data['str_n']} sessões de força no mês, base que protege de lesão.")
     if peak>=15: s.append(f"O ponto alto foi o longo de {peak:.0f} km.")
@@ -347,7 +347,8 @@ def coach_message(data):
             elif tsb>10: s.append("Terminou o mês descansado e com forma em alta. Bom momento para um teste ou prova.")
 
     if miss>=3: s.append(f"Ficaram {miss} sessões pelo caminho; proteger os dias-chave rende ganho rápido no próximo ciclo.")
-    elif miss>=1: s.append(f"Só {miss} sessão(ões) ficou(ram) para trás, quase plano cheio.")
+    elif miss==1: s.append("Só 1 sessão ficou para trás, quase plano cheio.")
+    elif miss>=1: s.append(f"Só {miss} sessões ficaram para trás, quase plano cheio.")
 
     if ev:
         dtoev=days_to_event(ev, data["end"])
@@ -407,10 +408,9 @@ def provas_do_atleta(aid, ini, fim):
 def _fmt_hm(h):
     m=int(round((h or 0)*60)); return f"{m//60}h{m%60:02d}" if m>=60 else f"{m} min"
 
-def coach_message_semana(data, limite=480):
+def coach_message_semana(data):
     """Recado da semana: números, contexto de prova (na semana, à frente ou recém-feita),
-    leitura da carga e foco da próxima semana. Frases têm prioridade: quando não cabe
-    no quadro do PDF, as de menor prioridade saem primeiro."""
+    leitura da carga e foco da próxima semana. Sai inteiro: o PDF cresce para caber."""
     first=data["name"].split()[0].title()
     ws, we = data["start"], data["end"]
     km=data["run_km"]; sess=data["total_completed"]
@@ -516,13 +516,7 @@ def coach_message_semana(data, limite=480):
           "Próxima semana: seguir o plano e proteger os treinos-chave.")
     fr.append((2, foco)); fr.append((2, SIGNATURE))
 
-    # ---- cabe no quadro? tira as frases menos importantes primeiro ----
-    def txt(lst): return " ".join(t for _,t in lst)
-    while len(txt(fr))>limite and any(pr>2 for pr,_ in fr):
-        pior=max(pr for pr,_ in fr)
-        idx=max(i for i,(pr,_) in enumerate(fr) if pr==pior)
-        fr.pop(idx)
-    return txt(fr)
+    return " ".join(t for _,t in fr)
 
 # ================= CHARTS =================
 def _style(ax):

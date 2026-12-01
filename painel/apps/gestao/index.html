@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#081c22">
+  <title>Gestão de Alunos</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <!-- iOS: instalar via Compartilhar → Adicionar à Tela de Início -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Alunos">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+  <link rel="preload" href="fonts/barlow-700i.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Aplica o tema antes de pintar a tela, para não piscar.
+    try { document.documentElement.dataset.theme = localStorage.getItem("tema") || "dark"; } catch (e) {}
+  </script>
+</head>
+<body>
+  <div class="appbar">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="wordmark" viewBox="0 0 250 60" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AS Endurance Lab" font-family="Avenir Next, Helvetica Neue, Arial, sans-serif">
+          <text x="0" y="45" font-size="39" font-weight="800" fill="currentColor" letter-spacing="-2">AS</text>
+          <rect x="64" y="12" width="3.4" height="39" rx="1.7" fill="#ee6c4d"/>
+          <text x="80" y="31" font-size="12.5" font-weight="700" fill="currentColor" letter-spacing="4">ENDURANCE</text>
+          <text x="80" y="49" font-size="12.5" font-weight="800" fill="#d98a1f" letter-spacing="4">LAB</text>
+        </svg>
+        <p class="sub">Gestão de alunos</p>
+      </div>
+
+      <nav class="tabs" aria-label="Seções">
+        <button class="tab active" data-tab="painel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Painel</span></button>
+        <button class="tab" data-tab="personal">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg>
+          <span>Personal</span></button>
+        <button class="tab" data-tab="agenda">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+          <span>Agenda</span></button>
+        <button class="tab" data-tab="mensal">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg>
+          <span class="longo">Mensalidades</span><span class="curto">Mensal</span></button>
+        <button class="tab" data-tab="alunos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.9c1.7.8 2.7 2.4 3 5.1"/></svg>
+          <span>Alunos</span></button>
+        <button class="tab" data-tab="relatorio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h8l4 4v14h-12z"/><path d="M14.5 3v4h4M9 12.5h6M9 16h6"/></svg>
+          <span>Relatório</span></button>
+      </nav>
+
+      <div class="topbar-right">
+        <button id="themeToggle" class="icon-btn" title="Trocar entre tema escuro e claro" aria-label="Trocar tema"></button>
+        <a href="/logout" id="logoutBtn" class="icon-btn hidden" title="Sair" aria-label="Sair">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9M15 8l4 4-4 4M19 12H9"/></svg></a>
+      </div>
+
+      <div class="month-picker">
+        <button id="mesPrev" class="icon-btn" title="Mês anterior" aria-label="Mês anterior">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
+        <label class="mes-label" title="Escolher o mês">
+          <span id="mesTexto">—</span>
+          <input type="month" id="mesInput" aria-label="Mês">
+        </label>
+        <button id="mesNext" class="icon-btn" title="Próximo mês" aria-label="Próximo mês">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
+      </div>
+    </header>
+  </div>
+
+  <main id="view"></main>
+
+  <!-- Modal genérico (vira folha de baixo no celular) -->
+  <div id="modal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <h2 id="modalTitle">—</h2>
+        <button id="modalClose" class="icon-btn" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="extrato.js"></script>
+  <script src="relatorio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

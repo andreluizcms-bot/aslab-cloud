@@ -716,7 +716,7 @@ def _goto_cb():
 # barra lateral: logo + navegação + ferramentas
 with st.sidebar:
     st.markdown(f'<div class="logo">{logo_svg(P, w=178)}</div>', unsafe_allow_html=True)
-    page=st.radio("Seção", ["Visão da Equipe","Atleta","HRV","Liga","Periodização","Revisão","Provas","Treinos perdidos","Relatórios (PDF)","Pipeline"],
+    page=st.radio("Seção", ["Visão da Equipe","Atleta","HRV","Liga","Periodização","Revisão","Provas","Treinos perdidos","Relatórios (PDF)","Pipeline","Estratégia de prova","Alunos e pagamentos"],
                   key="page_sel", label_visibility="collapsed")
     st.markdown('<div class="sb-h">Ferramentas</div>', unsafe_allow_html=True)
     month=st.selectbox("Mês", months, index=_idx, format_func=_mlabel)
@@ -2412,7 +2412,10 @@ def page_revisao(month):
     st.code(rs.resumo_texto(rev), language=None)
 
 # ---------- roteamento ----------
-if not month and not page.startswith("Pipeline"):
+if page in ("Estratégia de prova", "Alunos e pagamentos"):     # os outros apps do Lab, dentro do painel
+    import apps_lab
+    (apps_lab.pagina_estrategia if page.startswith("Estratégia") else apps_lab.pagina_alunos)()
+elif not month and not page.startswith("Pipeline"):
     st.info("Nenhum mês coletado. Vá em ⚙️ Pipeline para coletar o primeiro mês.")
 elif page.startswith("Visão"): page_equipe(month)
 elif page.startswith("Atleta"): page_atleta(month)
