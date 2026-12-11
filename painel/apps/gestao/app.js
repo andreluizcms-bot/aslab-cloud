@@ -84,7 +84,8 @@ function somaMes(mes, delta) {
 function waLink(tel, msg) {
   const num = (tel || "").replace(/\D/g, "");
   if (!num) return null;
-  const full = num.length <= 11 ? "55" + num : num;
+  // 11 dígitos só é Brasil se for celular (DDD + 9); senão é número de fora já com o código do país
+  const full = num.length === 10 || (num.length === 11 && num[2] === "9") ? "55" + num : num;
   return `https://wa.me/${full}${msg ? "?text=" + encodeURIComponent(msg) : ""}`;
 }
 

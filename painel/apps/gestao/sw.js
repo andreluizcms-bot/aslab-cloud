@@ -3,7 +3,7 @@
    pega a versão fresca quando o servidor está acessível e cai pro cache só quando
    offline; network-only para /api/ (dados sempre do servidor).
    Obs.: só registra em contexto seguro (localhost ou HTTPS). */
-const CACHE = "gestao-alunos-v20";
+const CACHE = "gestao-alunos-v21";
 const SHELL = [
   "/", "/index.html", "/style.css", "/app.js", "/extrato.js", "/relatorio.js",
   "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
