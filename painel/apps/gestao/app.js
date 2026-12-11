@@ -1655,7 +1655,9 @@ const LINK_CADASTRO = "https://asendurancelab-cadastro.netlify.app";
 // Cada aluno tem o próprio link: o código dele vai no endereço e o que ele preencher
 // entra direto na ficha dele. Sem código o formulário não abre.
 const linkDe = (a) => `${LINK_CADASTRO}/?c=${a.cadastro_token}`;
-const MSG_CONVITE = "Oi, {nome}! Estou atualizando o cadastro dos alunos. Preenche seus dados aqui, leva uns dois minutos, e já escolhe o melhor dia do mês para o pagamento: {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
+const MSG_CONVITE = "Oi, {nome}! Estou atualizando o cadastro dos alunos. É só preencher seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você escolhe o melhor dia do mês para o pagamento. Esse link é só seu, então não repasse para outra pessoa.";
+// texto padrão antigo: parecia que o dia do pagamento era outro link. Se ficou salvo no aparelho, troca pelo novo.
+const MSG_CONVITE_ANTIGA = "Oi, {nome}! Estou atualizando o cadastro dos alunos. Preenche seus dados aqui, leva uns dois minutos, e já escolhe o melhor dia do mês para o pagamento: {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
 // Anamnese: mesmo código do aluno, outra página do mesmo site.
 const linkAnamnese = (a) => `${LINK_CADASTRO}/anamnese?c=${a.cadastro_token}`;
 const MSG_ANAMNESE = "Oi, {nome}! Seja bem-vindo(a) ao AS Endurance Lab. Antes de montar seus treinos, preciso que você responda a anamnese: são perguntas sobre sua rotina, saúde e objetivos, leva uns dez minutos. {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
@@ -1665,7 +1667,10 @@ const CONVITE = {
 };
 function modeloConvite(tipo = "cadastro") {
   const c = CONVITE[tipo];
-  try { return localStorage.getItem(c.chave) || c.msg; } catch (e) { return c.msg; }
+  try {
+    const salvo = localStorage.getItem(c.chave);
+    return salvo && salvo !== MSG_CONVITE_ANTIGA ? salvo : c.msg;
+  } catch (e) { return c.msg; }
 }
 function textoConvite(modelo, a, tipo = "cadastro") {
   const t = modelo.replaceAll("{nome}", primeiroNome(a.nome)), l = CONVITE[tipo].link(a);
