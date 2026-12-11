@@ -12,13 +12,37 @@ import streamlit.components.v1 as components
 G = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gerador")
 
 
+@st.cache_data(ttl=120, show_spinner=False)
+def _db_url():
+    """Projeto Gerador do Supabase, mas só quando o worker do Mac já escuta a fila de lá
+    (sinal em worker_vivo há menos de 150 s). Sem o segredo GERADOR_DB_URL, ou sem o worker
+    nessa fila, a tela segue pela ponte antiga no aslab, onde o worker sempre escuta."""
+    import nuvem
+    g, a = os.environ.get("GERADOR_DB_URL"), nuvem._db_url()
+    if not g: return a
+    try:
+        import psycopg2
+        con = psycopg2.connect(g, connect_timeout=8)
+        try:
+            with con.cursor() as c:
+                c.execute("SELECT extract(epoch FROM now()-visto) FROM worker_vivo WHERE k='mac'")
+                r = c.fetchone()
+        finally:
+            con.close()
+        if r and r[0] is not None and r[0] < 150: return g
+    except Exception:
+        pass
+    return a
+
+
 @st.cache_resource(ttl=6 * 86400, show_spinner=False)
-def _sessao():
+def _sessao(url):
     """Token da tela, criado só depois da senha do app. É o mesmo enquanto o cache durar:
-    um rerun ou uma reconexão do Streamlit não recarrega a tela nem perde o que está nela."""
+    um rerun ou uma reconexão do Streamlit não recarrega a tela nem perde o que está nela.
+    O banco entra na chave do cache: trocou o segredo, o token nasce no projeto novo."""
     import psycopg2
     token = secrets.token_urlsafe(32)
-    con = psycopg2.connect(os.environ["DB_URL"], connect_timeout=15)
+    con = psycopg2.connect(url, connect_timeout=15)
     try:
         with con, con.cursor() as c:
             c.execute("INSERT INTO gerador_sessoes(token_hash, expira) VALUES(%s, now() + interval '7 days')",
@@ -29,7 +53,7 @@ def _sessao():
 
 
 def _funcao():
-    u = os.environ["DB_URL"]
+    u = _db_url()
     m = re.search(r"//postgres\.([a-z0-9]+):", u) or re.search(r"@db\.([a-z0-9]+)\.supabase\.co", u)
     return f"https://{m.group(1)}.supabase.co/functions/v1/gerador-api"
 
@@ -69,7 +93,7 @@ window.__QS = __QS__;
       const v = await chamar({ acao: "ver", id });
       if (v.status === "ok") { const x = JSON.parse(v.resultado); return json(x.corpo, x.status); }
       if (v.status === "erro") return json(JSON.stringify({ erro: v.resultado }), 500);
-      if (v.status === "pendente" && v.mac_s !== null && v.mac_s > 150 && Date.now() - ini > 6000) {
+      if (v.status === "pendente" && (v.mac_s === null || v.mac_s > 150) && Date.now() - ini > 6000) {
         await chamar({ acao: "cancelar", id }).catch(() => {});
         throw new Error("O Mac está desligado ou sem internet. Ligue o Mac e tente de novo.");
       }
@@ -96,11 +120,13 @@ def _html():
     ler = lambda n: open(os.path.join(G, n), encoding="utf-8").read()
     qs = {k: st.query_params[k] for k in ("atleta", "passo", "gerar") if k in st.query_params}
     ponte = (PONTE.replace("__QS__", json.dumps("?" + urlencode(qs) if qs else ""))
-                  .replace("__FN__", json.dumps(_funcao())).replace("__TOKEN__", json.dumps(_sessao())))
+                  .replace("__FN__", json.dumps(_funcao())).replace("__TOKEN__", json.dumps(_sessao(_db_url()))))
     hoje = dt.datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     ini = hoje + dt.timedelta(days=(7 - hoje.weekday()) % 7 or 7)
     js = lambda n: ler(n).replace("location.search", "(window.__QS||location.search)")
     h = ler("index.html")
+    # a tela do Mac marca a conta (Manakai) com Jinja; na nuvem é sempre a conta do Lab
+    h = re.sub(r"\{% if conta %\}.*?\{% endif %\}", "", h, flags=re.S)
     trocas = [
         ("{{ inicio_padrao }}", ini.isoformat()),
         ("{{ fim_padrao }}", (ini + dt.timedelta(days=27)).isoformat()),
