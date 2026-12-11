@@ -124,6 +124,9 @@ def _html_alunos():
 
 
 def pagina_alunos():
+    import acessos
+    if not acessos.e_admin():
+        st.error("Esta seção é só do administrador."); return
     try:
         components.html(_html_alunos(), height=900, scrolling=True)
     except Exception as e:

@@ -7,9 +7,9 @@ ou gera PDF vai para o Mac pela fila `comandos`.
 
 Secrets (share.streamlit.io → Settings → Secrets):
   DB_URL = "postgresql://..."
-  APP_PASSWORD = "..."
+  GERADOR_DB_URL = "postgresql://..."   (projeto Gerador; sem ele a tela /gerador usa o DB_URL)
 """
-import os, sys, hashlib
+import os, sys
 import streamlit as st
 import streamlit.components.v1 as _componentes
 
@@ -22,6 +22,7 @@ def _sec(k):
     except Exception: return None
 
 if _sec("DB_URL"): os.environ["DB_URL"] = _sec("DB_URL")
+if _sec("GERADOR_DB_URL"): os.environ["GERADOR_DB_URL"] = _sec("GERADOR_DB_URL")
 os.environ["ASLAB_NUVEM"] = "1"
 os.environ.setdefault("TP_MCP_SRC", os.path.join(AQUI, "_sem_tp"))
 
@@ -53,39 +54,31 @@ def _icone_aba(pasta_png):
             % _json.dumps(js), height=0)
 _icone_aba(os.path.join(PAINEL, "assets", "png"))
 
-# ---------- senha (mesmo cookie do app antigo: quem já entrou não digita de novo) ----------
-def _tok(pw):
-    return hashlib.sha256(("aslab|" + pw).encode()).hexdigest()[:20]
-
-def _lembrar(tok):
-    _componentes.html(f"""<script>
-      try {{
-        var W=window.top||window.parent;
-        var sec=(W.location.protocol==='https:')?'; Secure':'';
-        W.document.cookie='aslab_k={tok}; max-age=31536000; path=/; SameSite=Lax'+sec;
-      }} catch(e) {{}}
-    </script>""", height=0)
-
+# ---------- login e senha (acessos.py: admin vê tudo; equipe não vê Alunos e pagamentos) ----------
 _cookie_navegador = _componentes.declare_component("lab_cookie", path=os.path.join(AQUI, "cookie_comp"))
 
 def _gate():
-    pw = _sec("APP_PASSWORD") or os.environ.get("APP_PASSWORD")
-    if not pw: return True
-    tok = _tok(pw)
+    import acessos
     ss = st.session_state
+    if ss.pop("limpar_cookie", False):
+        _componentes.html(acessos.cookie_js(None), height=0)
     caixa = None
-    if not ss.get("auth_ok"):
+    lido = None
+    if not ss.get("usuario"):
         lido = _cookie_navegador(default=None, key="lab_cookie")
         caixa = st.empty()      # some já ao entrar: o campo não fica na tela enquanto a página carrega
-        if lido == tok:
-            ss["auth_ok"] = True
-        elif st.query_params.get("k") == tok:
-            ss["auth_ok"] = ss["gravar_cookie"] = True
-    if ss.get("auth_ok"):
+        if lido and not ss.get("saiu"):
+            try: u = acessos.validar_sessao(lido)
+            except Exception: u = None
+            if u:
+                ss["usuario"], ss["token"] = u, lido
+                ss["conferido"] = __import__("time").time()
+    if ss.get("usuario"):
         if caixa: caixa.empty()
         # grava aqui, numa execução que vai até o fim: logo antes de um st.rerun() o iframe
         # some sem rodar, o cookie não fica e o próximo carregamento de página pede a senha
-        if ss.get("gravar_cookie"): _lembrar(tok)
+        if ss.get("gravar_cookie"): _componentes.html(acessos.cookie_js(ss["token"]), height=0)
+        acessos.reconferir()
         return True
     tela = caixa.container()
     tela.markdown("""<style>
@@ -94,19 +87,26 @@ def _gate():
       .gate{margin:14vh auto 18px;text-align:center;color:#eaf3f4;font-family:Inter,system-ui,sans-serif}
       .gate b{font-size:2.2rem;letter-spacing:.02em} .gate span{color:#ee6c4d;letter-spacing:.3em;font-size:.8rem}
       /* quem já tem o cookie entra direto: o campo espera o componente responder (os 6 s são se ele nunca responder) */
-      .stTextInput,.stButton{ESPERA}
+      [data-testid="stForm"]{ESPERA}
       @keyframes lab-ap{from{opacity:0}to{opacity:1}}
     </style><div class="gate"><b>AS</b> ENDURANCE <span>LAB</span></div>""".replace(
         "ESPERA", "animation:lab-ap .15s 6s both" if lido is None else ""), unsafe_allow_html=True)
     c = tela.columns([1, 1.2, 1])[1]
     with c:
-        p = st.text_input("Senha", type="password", label_visibility="collapsed", placeholder="Senha do painel")
-        if st.button("Entrar", type="primary", use_container_width=True):
-            if p == pw:
-                ss["auth_ok"] = ss["gravar_cookie"] = True
+        with st.form("lab_login"):
+            lg = st.text_input("Login", placeholder="Login", label_visibility="collapsed")
+            p = st.text_input("Senha", type="password", label_visibility="collapsed", placeholder="Senha")
+            ok = st.form_submit_button("Entrar", type="primary", use_container_width=True)
+        if ok:
+            try: u, erro = acessos.entrar(lg, p)
+            except Exception as e: u, erro = None, f"Não consegui conferir o login agora: {e}"
+            if u:
+                ss["usuario"], ss["token"] = u, acessos.criar_sessao(u["id"])
+                ss["gravar_cookie"], ss["conferido"] = True, __import__("time").time()
+                ss.pop("saiu", None)
                 caixa.empty(); st.rerun()
             else:
-                st.error("Senha incorreta.")
+                st.error(erro)
     return False
 
 # antes da senha: o Streamlit só guarda a página pedida na URL se a navegação já existir;

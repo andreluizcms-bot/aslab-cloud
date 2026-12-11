@@ -17,6 +17,7 @@ from render_all_modern import slug, MESES
 import nuvem
 import painel_mac as pm          # TrainingPeaks ao vivo e PDFs (no Mac)
 NUVEM = nuvem.NUVEM
+import acessos
 if NUVEM: pm = nuvem.Remoto(pm)  # na nuvem essas funções rodam no Mac, pela fila
 
 _icon=os.path.join(BASE,"assets","png","icon.png")
@@ -716,8 +717,10 @@ def _goto_cb():
 # barra lateral: logo + navegação + ferramentas
 with st.sidebar:
     st.markdown(f'<div class="logo">{logo_svg(P, w=178)}</div>', unsafe_allow_html=True)
-    page=st.radio("Seção", ["Visão da Equipe","Atleta","HRV","Liga","Periodização","Revisão","Provas","Treinos perdidos","Relatórios (PDF)","Pipeline","Estratégia de prova","Alunos e pagamentos"],
-                  key="page_sel", label_visibility="collapsed")
+    _secoes=["Visão da Equipe","Atleta","HRV","Liga","Periodização","Revisão","Provas","Treinos perdidos","Relatórios (PDF)","Pipeline","Estratégia de prova"]
+    if acessos.e_admin(): _secoes+=["Alunos e pagamentos","Acessos"]      # pagamentos só para o André
+    if st.session_state.get("page_sel") not in _secoes: st.session_state.pop("page_sel", None)
+    page=st.radio("Seção", _secoes, key="page_sel", label_visibility="collapsed")
     st.markdown('<div class="sb-h">Ferramentas</div>', unsafe_allow_html=True)
     month=st.selectbox("Mês", months, index=_idx, format_func=_mlabel)
     try:
@@ -736,6 +739,7 @@ with st.sidebar:
                    '<path d="M19 14v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>'
                    'Montar treino (celular)</a>' if NUVEM else '')
                 + '</div>', unsafe_allow_html=True)
+    acessos.barra_lateral()
 try:
     _sb=scoreboard(dt.date.today().isoformat())
     _p=_sb.get("prova")
@@ -2412,7 +2416,9 @@ def page_revisao(month):
     st.code(rs.resumo_texto(rev), language=None)
 
 # ---------- roteamento ----------
-if page in ("Estratégia de prova", "Alunos e pagamentos"):     # os outros apps do Lab, dentro do painel
+if page=="Acessos": acessos.pagina_acessos(hero, sect, html_table)
+elif page=="Alunos e pagamentos" and not acessos.e_admin(): st.error("Esta seção é só do administrador.")
+elif page in ("Estratégia de prova", "Alunos e pagamentos"):     # os outros apps do Lab, dentro do painel
     import apps_lab
     (apps_lab.pagina_estrategia if page.startswith("Estratégia") else apps_lab.pagina_alunos)()
 elif not month and not page.startswith("Pipeline"):
