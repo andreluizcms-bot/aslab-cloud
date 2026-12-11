@@ -737,18 +737,31 @@ async function renderAlunos() {
   alunosDados = alunos;
 
   const head = titulo("Alunos", "", `<div class="btn-group">
-      <button class="btn ghost" id="linkCad">Link de cadastro</button>
+      <button class="btn ghost" id="linkCad">Links de cadastro</button>
+      <button class="btn ghost" id="linkAnam">Links de anamnese</button>
       <button class="btn" id="novo">${icon("plus")} Novo aluno</button></div>`);
   head.querySelector("#novo").addEventListener("click", () => formAluno());
-  head.querySelector("#linkCad").addEventListener("click", linkCadastro);
+  head.querySelector("#linkCad").addEventListener("click", () => linksCadastro("cadastro"));
+  head.querySelector("#linkAnam").addEventListener("click", () => linksCadastro("anamnese"));
   view.appendChild(head);
 
   if (caixa.novos.length) {
     const box = el(`<div class="card cad-caixa">
-        <div class="label">Cadastros recebidos pelo link (${caixa.novos.length})</div>
-        <p class="hint">Confira de quem é e salve na ficha do aluno. Se for aluno novo, o app cria o cadastro dele.</p></div>`);
+        <div class="label">Cadastros para conferir (${caixa.novos.length})</div>
+        <p class="hint">Estes vieram pelo link de um aluno, mas o app não teve certeza de que foi ele quem preencheu. Confira e salve na ficha.</p></div>`);
     caixa.novos.forEach(c => box.appendChild(cartaoCadastro(c, alunos)));
     view.appendChild(box);
+  }
+  if (caixa.vinculados.length) {
+    const nomeDe = (id) => (alunos.find(a => a.id === id) || {}).nome;
+    const itens = caixa.vinculados.map(v => {
+      const d = v.dados || {};
+      const venc = d.venc_antes != null && d.venc_depois != null && +d.venc_antes !== +d.venc_depois
+        ? ` · vencimento do dia ${+d.venc_antes} para o dia ${+d.venc_depois}` : "";
+      return `<li><b>${esc(nomeDe(v.aluno_id) || d.nome || "")}</b> · ${fmtDataCurta(String(v.resolvido_em || "").slice(0, 10))}
+        · ${d.auto ? "entrou sozinho" : "conferido por você"}${venc}</li>`;
+    }).join("");
+    view.appendChild(el(`<details class="cad-feitos"><summary>Últimos cadastros que entraram na ficha (${caixa.vinculados.length})</summary><ul>${itens}</ul></details>`));
   }
 
   const ativos = alunos.filter(a => a.ativo);
@@ -756,6 +769,7 @@ async function renderAlunos() {
     ...GRUPOS.map(g => [g, `${g} (${ativos.filter(a => a.grupo === g).length})`]),
     ["personal", `Personal (${ativos.filter(a => a.tipo === "personal").length})`],
     ["isentos", `Não pagam (${ativos.filter(a => a.isento).length})`],
+    ["semficha", `Sem ficha (${ativos.filter(a => !fichaDe(a).recebido_em).length})`],
     ["inativos", `Inativos (${alunos.length - ativos.length})`]];
   const filtros = el(`<div class="pill-filter" role="group" aria-label="Filtrar alunos">
       ${opcoes.map(([f, lbl]) => `<button class="pill" data-f="${esc(f)}">${esc(lbl)}</button>`).join("")}
@@ -786,6 +800,7 @@ function pintarListaAlunos() {
     if (filtroAlunos === "inativos") return !a.ativo;
     if (filtroAlunos === "personal") return a.ativo && a.tipo === "personal";
     if (filtroAlunos === "isentos") return a.ativo && a.isento;
+    if (filtroAlunos === "semficha") return a.ativo && !fichaDe(a).recebido_em;
     if (GRUPOS.includes(filtroAlunos)) return a.ativo && a.grupo === filtroAlunos;
     return a.ativo;
   });
@@ -872,6 +887,21 @@ async function formAluno(aluno = null) {
       <div class="field"><label><input type="checkbox" name="isento" ${a.isento ? "checked" : ""}> Não paga (fica fora das mensalidades)</label></div>
       <div class="field"><label>Observação</label><input name="observacao" value="${esc(a.observacao || "")}"></div>
       ${aluno ? `<div class="field"><label><input type="checkbox" name="ativo" ${a.ativo ? "checked" : ""}> Aluno ativo</label></div>` : ""}
+      ${aluno && aluno.id && aluno.cadastro_token ? `<div class="field link-aluno"><label>Link de cadastro de ${esc(primeiroNome(a.nome))}</label>
+        <input readonly value="${esc(linkDe(aluno))}" aria-label="Link de cadastro">
+        <div class="btn-group">
+          <button type="button" class="btn sm ghost" data-a="copiarLink">Copiar link</button>
+          ${(a.telefone || "").replace(/\D/g, "") ? `<a class="btn sm ghost" target="_blank" rel="noopener" href="${esc(waLink(a.telefone, textoConvite(modeloConvite(), aluno)))}">Abrir conversa</a>` : ""}
+        </div>
+        <div class="hint">${a.ativo ? "Só vale para este aluno. O que ele preencher entra direto na ficha." : "Aluno inativo: o link não funciona."}</div></div>
+      <div class="field link-aluno" id="blocoAnam"><label>Anamnese de ${esc(primeiroNome(a.nome))}</label>
+        <input readonly value="${esc(linkAnamnese(aluno))}" aria-label="Link da anamnese">
+        <div class="btn-group">
+          <button type="button" class="btn sm ghost" data-a="copiarAnam">Copiar link</button>
+          ${(a.telefone || "").replace(/\D/g, "") ? `<a class="btn sm ghost" target="_blank" rel="noopener" href="${esc(waLink(a.telefone, textoConvite(modeloConvite("anamnese"), aluno, "anamnese")))}">Mandar pelo WhatsApp</a>` : ""}
+          <button type="button" class="btn sm" data-a="verAnam" hidden>Ver anamnese</button>
+        </div>
+        <div class="hint" id="anamSit">Conferindo se já respondeu…</div></div>` : ""}
       ${aluno && aluno.id ? blocoFicha(aluno) : ""}
 
       <div class="btn-group" style="justify-content:space-between;margin-top:8px">
@@ -923,6 +953,21 @@ async function formAluno(aluno = null) {
     closeModal(); renderAlunos();
   });
   form.querySelector("#cancel").addEventListener("click", closeModal);
+  const bLink = form.querySelector('[data-a="copiarLink"]');
+  if (bLink) bLink.addEventListener("click", () => copiar(linkDe(aluno), "Link copiado."));
+  const bAnam = form.querySelector('[data-a="copiarAnam"]');
+  if (bAnam) {
+    bAnam.addEventListener("click", () => copiar(linkAnamnese(aluno), "Link da anamnese copiado."));
+    const sit = form.querySelector("#anamSit"), bVer = form.querySelector('[data-a="verAnam"]');
+    api(`/cadastros/anamnese/${aluno.id}`).then((r) => {
+      if (!r.atual) { sit.textContent = "Ainda não respondeu. O link só vale para este aluno."; return; }
+      const n = (r.atual.alertas || []).length;
+      sit.innerHTML = `Respondeu em ${esc(fmtDataCurta(String(r.atual.criado_em).slice(0, 10)))}.` +
+        (n ? ` <b class="txt-alerta">${n === 1 ? "Um “sim”" : n + " “sim”"} no PAR-Q.</b>` : "");
+      bVer.hidden = false;
+      bVer.addEventListener("click", () => verAnamnese(aluno, () => formAluno(aluno), r));
+    }).catch(() => { sit.textContent = "Não consegui ver agora se já respondeu."; });
+  }
   if (aluno) form.querySelector("#del").addEventListener("click", async () => {
     if (!confirm(`Excluir ${aluno.nome}? Isso apaga também as aulas/pagamentos dele. (Para só arquivar, desmarque "ativo".)`)) return;
     await api(`/alunos/${aluno.id}`, { method: "DELETE" });
@@ -1607,12 +1652,35 @@ function pintarRelatorio() {
 // LINK DE CADASTRO (o aluno preenche; chega aqui para vincular)
 // =====================================================================
 const LINK_CADASTRO = "https://asendurancelab-cadastro.netlify.app";
-const MSG_LINK = "Oi! Para eu deixar seu cadastro em dia, preencha seus dados neste link, leva uns dois minutos: " + LINK_CADASTRO;
+// Cada aluno tem o próprio link: o código dele vai no endereço e o que ele preencher
+// entra direto na ficha dele. Sem código o formulário não abre.
+const linkDe = (a) => `${LINK_CADASTRO}/?c=${a.cadastro_token}`;
+const MSG_CONVITE = "Oi, {nome}! Estou atualizando o cadastro dos alunos. Preenche seus dados aqui, leva uns dois minutos, e já escolhe o melhor dia do mês para o pagamento: {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
+// Anamnese: mesmo código do aluno, outra página do mesmo site.
+const linkAnamnese = (a) => `${LINK_CADASTRO}/anamnese?c=${a.cadastro_token}`;
+const MSG_ANAMNESE = "Oi, {nome}! Seja bem-vindo(a) ao AS Endurance Lab. Antes de montar seus treinos, preciso que você responda a anamnese: são perguntas sobre sua rotina, saúde e objetivos, leva uns dez minutos. {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
+const CONVITE = {
+  cadastro: { link: linkDe, msg: MSG_CONVITE, chave: "msgConvite", titulo: "Links de cadastro" },
+  anamnese: { link: linkAnamnese, msg: MSG_ANAMNESE, chave: "msgAnamnese", titulo: "Links de anamnese" },
+};
+function modeloConvite(tipo = "cadastro") {
+  const c = CONVITE[tipo];
+  try { return localStorage.getItem(c.chave) || c.msg; } catch (e) { return c.msg; }
+}
+function textoConvite(modelo, a, tipo = "cadastro") {
+  const t = modelo.replaceAll("{nome}", primeiroNome(a.nome)), l = CONVITE[tipo].link(a);
+  return t.includes("{link}") ? t.replaceAll("{link}", l) : `${t}\n${l}`;
+}
+async function copiar(texto, aviso) {
+  try { await navigator.clipboard.writeText(texto); toast(aviso); }
+  catch (e) { prompt("Copie:", texto); }
+}
 // campos da ficha, na ordem em que aparecem (o nome fica no cadastro do aluno)
 const CAMPOS_FICHA = [["cpf", "CPF"], ["nascimento", "Nascimento"], ["email", "E-mail"], ["whatsapp", "WhatsApp informado"],
   ["cep", "CEP"], ["endereco", "Endereço"], ["cidade", "Cidade e estado"],
   ["emergencia_nome", "Emergência: quem avisar"], ["emergencia_tel", "Emergência: telefone"],
-  ["pagador_nome", "Quem paga (nome)"], ["pagador_cpf", "Quem paga (CPF)"], ["modalidade", "Modalidade informada"], ["observacao", "Observações do aluno"]];
+  ["dia_pagamento", "Melhor dia para pagar"], ["pagador_nome", "Quem paga (nome)"], ["pagador_cpf", "Quem paga (CPF)"],
+  ["modalidade", "Modalidade informada"], ["observacao", "Observações do aluno"]];
 
 // No app local a ficha vem como texto JSON; na nuvem, já como objeto.
 function fichaDe(a) {
@@ -1621,7 +1689,8 @@ function fichaDe(a) {
   try { return JSON.parse(a.ficha) || {}; } catch (e) { return {}; }
 }
 const fmtCpf = (v) => { const d = String(v || "").replace(/\D/g, ""); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : (v || ""); };
-const valorFicha = (k, v) => !v ? "" : k === "nascimento" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtData(v) : /cpf$/.test(k) ? fmtCpf(v) : v;
+const valorFicha = (k, v) => !v ? "" : k === "nascimento" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtData(v)
+  : /cpf$/.test(k) ? fmtCpf(v) : k === "dia_pagamento" ? "dia " + v : v;
 
 // Caixa de entrada. Se a função de cadastro não responder, a aba Alunos abre do mesmo jeito.
 async function cadastrosRecebidos() {
@@ -1643,38 +1712,169 @@ function seloCadastros(n) {
   selo.setAttribute("aria-label", `${n} cadastro(s) para conferir`);
 }
 
-function linkCadastro() {
-  const corpo = el(`<div>
-      <p class="lead" style="margin:0 0 12px">Mande este link para o aluno. Ele preenche os dados e o cadastro aparece aqui na aba Alunos para você conferir.</p>
-      <div class="field"><label>Link</label><input readonly value="${LINK_CADASTRO}" id="lk"></div>
-      <div class="field"><label>Mensagem</label><textarea rows="3" id="lkMsg">${esc(MSG_LINK)}</textarea></div>
-      <div class="btn-group">
-        <button class="btn" data-a="copiar">Copiar mensagem</button>
-        <a class="btn ghost" data-a="wa" target="_blank" rel="noopener">Abrir no WhatsApp</a>
-        <a class="btn ghost" href="${LINK_CADASTRO}" target="_blank" rel="noopener">Ver o formulário</a>
-      </div>
-      <p class="hint" style="margin-top:12px">O formulário pede nome, CPF, nascimento, WhatsApp, e-mail, endereço, contato de emergência e quem paga. Não pede dados de saúde.</p>
-    </div>`);
-  const msg = corpo.querySelector("#lkMsg"), wa = corpo.querySelector('[data-a="wa"]');
-  const atualizar = () => { wa.href = "https://wa.me/?text=" + encodeURIComponent(msg.value); };
-  msg.addEventListener("input", atualizar); atualizar();
-  corpo.querySelector('[data-a="copiar"]').addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(msg.value); toast("Mensagem copiada."); }
-    catch (e) { msg.select(); toast("Selecione e copie a mensagem."); }
+// Links pessoais: quem já respondeu, quem recebeu o link e o envio pela fila do WhatsApp.
+async function linksCadastro(tipo = "cadastro") {
+  const ANAM = tipo === "anamnese", cfg = CONVITE[tipo];
+  const corpo = el(`<div><div class="empty">Carregando…</div></div>`);
+  openModal(cfg.titulo, corpo, () => renderCurrent());
+  let modelo = modeloConvite(tipo);
+  let ver = "falta";
+
+  async function pintar() {
+    const [alunos, cv, an] = await Promise.all([
+      api(`/alunos`),
+      api(`/cadastros/convites?tipo=${tipo}`).catch(() => ({ convites: [], agente_visto_em: "" })),
+      ANAM ? api(`/cadastros/anamneses`).catch(() => ({ respostas: [] })) : null,
+    ]);
+    const ultimo = new Map(cv.convites.map(c => [c.aluno_id, c]));
+    const anam = new Map((an ? an.respostas : []).map(r => [r.aluno_id, r]));
+    const respondeu = (a) => ANAM ? anam.has(a.id) : !!fichaDe(a).recebido_em;
+    const quando = (a) => String(ANAM ? anam.get(a.id).criado_em : fichaDe(a).recebido_em).slice(0, 10);
+    const temTel = (a) => !!(a.telefone || "").replace(/\D/g, "");
+    const recente = (u) => u && (u.status === "pendente" ||
+      (u.status === "enviado" && Date.now() - new Date(u.enviado_em || u.criado_em).getTime() < 7 * 86400000));
+    const faltam = alunos.filter(a => !respondeu(a));
+    // anamnese vai para quem está entrando: ninguém vem marcado, o André escolhe
+    const marcados = new Set(ANAM ? [] : faltam.filter(a => temTel(a) && !recente(ultimo.get(a.id))).map(a => a.id));
+
+    corpo.innerHTML = "";
+    corpo.appendChild(el(`<p class="lead" style="margin:0 0 12px">${ANAM
+      ? "Cada aluno tem um link só dele. As respostas aparecem no cadastro do aluno, em <b>Ver anamnese</b>. O endereço sem o código do aluno não abre o formulário."
+      : "Cada aluno tem um link só dele. O que ele preencher entra direto na ficha e o vencimento passa para o dia que ele escolher. O endereço sem o código do aluno não abre o formulário."}</p>`));
+
+    const campo = el(`<div class="field"><label>Mensagem</label>
+        <textarea rows="5">${esc(modelo)}</textarea>
+        <div class="hint">O app troca {nome} pelo primeiro nome e {link} pelo link de cada aluno.</div></div>`);
+    campo.querySelector("textarea").addEventListener("input", (e) => {
+      modelo = e.target.value;
+      try { localStorage.setItem(cfg.chave, modelo); } catch (err) {}
+      corpo.querySelectorAll(".cob-item").forEach(r => {
+        const wa = r.querySelector(".wa-link");
+        if (wa) wa.href = waLink(r._a.telefone, textoConvite(modelo, r._a, tipo));
+      });
+    });
+    corpo.appendChild(campo);
+
+    const seg = el(`<div class="pill-filter" role="group" aria-label="Quem mostrar">
+        <button type="button" class="pill" data-v="falta">Falta responder (${faltam.length})</button>
+        <button type="button" class="pill" data-v="ok">Já responderam (${alunos.length - faltam.length})</button></div>`);
+    corpo.appendChild(seg);
+    const lista = el(`<div class="list"></div>`);
+    corpo.appendChild(lista);
+
+    const rod = el(`<div class="ex-rodape"><button type="button" class="btn ghost" data-a="fechar">Fechar</button><button type="button" class="btn" data-a="ok"></button></div>`);
+    const btn = rod.querySelector('[data-a="ok"]');
+    function atualizar() {
+      btn.textContent = marcados.size ? `Enviar ${marcados.size} ${marcados.size === 1 ? "link" : "links"} pelo WhatsApp` : "Ninguém marcado";
+      btn.disabled = !marcados.size;
+    }
+
+    function pintarLista() {
+      seg.querySelectorAll(".pill").forEach(b => b.classList.toggle("active", b.dataset.v === ver));
+      lista.innerHTML = "";
+      const vis = alunos.filter(a => (ver === "ok") === respondeu(a));
+      if (!vis.length) { lista.appendChild(el(`<div class="empty">${ver === "ok" ? "Ninguém respondeu ainda." : "Todos os alunos ativos já responderam."}</div>`)); return; }
+      vis.forEach(a => {
+        const u = ultimo.get(a.id), tel = temTel(a), f = fichaDe(a);
+        const alerta = ANAM && respondeu(a) && anam.get(a.id).alertas ? ` <span class="badge atrasado" title="Respondeu sim no PAR-Q">PAR-Q</span>` : "";
+        const sit = respondeu(a) ? `<span class="badge pago">respondeu ${fmtDataCurta(quando(a))}</span>${alerta}`
+          : !tel ? `<span class="badge neutro">sem telefone</span>`
+          : !u ? "" : u.status === "pendente" ? `<span class="badge pendente">na fila</span>`
+          : u.status === "enviado" ? `<span class="badge pago">enviado ${fmtDataCurta(String(u.enviado_em || u.criado_em).slice(0, 10))}</span>`
+          : `<span class="badge atrasado">não enviou</span>`;
+        const row = el(`<div class="row compacta cob-item">
+            <input type="checkbox" class="cob-chk" ${tel ? "" : "disabled"} ${marcados.has(a.id) ? "checked" : ""} aria-label="Enviar o link para ${esc(a.nome)}">
+            <div class="grow"><div class="title">${esc(a.nome)}</div>
+              <div class="meta"><button type="button" class="linkbtn" data-a="copiar">copiar link</button>${tel ? ` · <a class="wa-link" target="_blank" rel="noopener" href="${esc(waLink(a.telefone, textoConvite(modelo, a, tipo)))}">abrir conversa</a>` : ""}${ANAM && respondeu(a) ? ` · <button type="button" class="linkbtn" data-a="ver">ver respostas</button>` : ""}</div></div>
+            <div class="side">${sit}</div></div>`);
+        row._a = a;
+        row.querySelector(".cob-chk").addEventListener("change", (e) => {
+          if (e.target.checked) marcados.add(a.id); else marcados.delete(a.id);
+          atualizar();
+        });
+        row.querySelector('[data-a="copiar"]').addEventListener("click", () => copiar(cfg.link(a), `Link de ${primeiroNome(a.nome)} copiado.`));
+        const bVer = row.querySelector('[data-a="ver"]');
+        if (bVer) bVer.addEventListener("click", () => verAnamnese(a, () => linksCadastro(tipo)));
+        if (u && u.status === "pendente") {
+          const x = el(`<button type="button" class="btn sm ghost">Tirar da fila</button>`);
+          x.addEventListener("click", async () => { await api(`/cobrancas/${u.id}/cancelar`, { method: "POST", body: "{}" }); pintar(); });
+          row.appendChild(x);
+        }
+        lista.appendChild(row);
+      });
+    }
+    seg.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () => { ver = b.dataset.v; pintarLista(); }));
+    pintarLista();
+
+    const semTel = faltam.filter(a => !temTel(a)).length;
+    const naFila = cv.convites.filter(c => c.status === "pendente").length;
+    const visto = cv.agente_visto_em;
+    const macOk = visto && Date.now() - new Date(visto).getTime() < 25 * 60000;
+    corpo.appendChild(el(`<p class="hint" style="margin-top:12px">${
+      macOk ? `Seu Mac está ligado (visto ${haQuanto(visto)}): os links saem pelo seu WhatsApp, 20 a cada 10 minutos.`
+      : visto ? `Seu Mac não aparece ${haQuanto(visto)}. Os links ficam na fila e saem quando ele estiver ligado com o WhatsApp conectado.`
+      : "O envio automático ainda não foi ligado no Mac. O que você mandar fica na fila até ligar; enquanto isso, use <b>abrir conversa</b> em cada aluno."}
+      ${naFila ? ` Na fila agora: ${naFila}.` : ""}
+      ${semTel ? ` ${plural(semTel, "aluno está", "alunos estão")} sem telefone: copie o link ou preencha o telefone no cadastro.` : ""}</p>`));
+
+    atualizar();
+    rod.querySelector('[data-a="fechar"]').addEventListener("click", closeModal);
+    btn.addEventListener("click", async () => {
+      if (!modelo.trim()) { toast("Escreva a mensagem."); return; }
+      if (!confirm(`Enviar o link ${ANAM ? "da anamnese" : "pessoal"} pelo seu WhatsApp para ${plural(marcados.size, "aluno", "alunos")}?`)) return;
+      btn.disabled = true;
+      try {
+        const r = await api(`/cadastros/convites`, { method: "POST", body: JSON.stringify({ alunos: [...marcados], modelo, tipo }) });
+        toast(`${plural(r.criadas, "link", "links")} na fila de envio.`);
+      } catch (e) {}
+      pintar();
+    });
+    corpo.appendChild(rod);
+  }
+  await pintar();
+}
+
+// Respostas da anamnese de um aluno, por seção. `voltar` reabre a tela de onde veio.
+async function verAnamnese(aluno, voltar, pronto) {
+  const corpo = el(`<div class="anam"><div class="empty">Carregando…</div></div>`);
+  openModal(`Anamnese · ${aluno.nome}`, corpo, voltar);
+  let r = pronto;
+  try { if (!r) r = await api(`/cadastros/anamnese/${aluno.id}`); }
+  catch (e) { corpo.innerHTML = `<div class="empty">Não consegui abrir a anamnese agora.</div>`; return; }
+  const at = r.atual;
+  if (!at) { corpo.innerHTML = `<div class="empty">${esc(primeiroNome(aluno.nome))} ainda não respondeu.</div>`; return; }
+  const dt = new Date(at.criado_em);
+  let h = `<p class="hint">Respondida em ${dt.toLocaleDateString("pt-BR")} às ${dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${
+    r.anteriores && r.anteriores.length ? ` · ${plural(r.anteriores.length, "resposta anterior", "respostas anteriores")} guardada${r.anteriores.length > 1 ? "s" : ""}` : ""}.</p>`;
+  if ((at.alertas || []).length) h += `<div class="anam-alerta"><b>PAR-Q com “sim”</b><ul>${at.alertas.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+    <span>Vale pedir liberação médica antes de começar ou de subir a carga.</span></div>`;
+  const porSecao = new Map();
+  (at.respostas || []).forEach(x => { if (!porSecao.has(x.secao)) porSecao.set(x.secao, []); porSecao.get(x.secao).push(x); });
+  porSecao.forEach((itens, secao) => {
+    h += `<section><h4>${esc(secao)}</h4><dl>${itens.map(x => {
+      let v = Array.isArray(x.resposta) ? x.resposta.join(", ") : x.resposta;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) v = fmtData(v);
+      const sim = /^parq_/.test(x.id) && v === "Sim";
+      return `<div${sim ? ' class="sim"' : ""}><dt>${esc(x.pergunta)}</dt><dd>${esc(v)}</dd></div>`;
+    }).join("")}</dl></section>`;
   });
-  openModal("Link de cadastro", corpo);
+  corpo.innerHTML = h;
 }
 
 // Um cadastro recebido: mostra os dados, sugere o aluno e salva na ficha.
 function cartaoCadastro(c, alunos) {
   const d = c.dados || {};
   const ativos = alunos.filter(a => a.ativo).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const dono = c.aluno_id ? ativos.find(a => a.id === c.aluno_id) : null; // de quem era o link
   const igual = ativos.find(a => semAcento(a.nome).trim() === semAcento(d.nome).trim());
-  const palpite = igual || palpiteAluno(d.nome || "", ativos);
+  const palpite = dono || igual || palpiteAluno(d.nome || "", ativos);
+  const porque = !dono ? (palpite ? (igual ? "Achei um aluno com o mesmo nome." : "Parece ser este aluno; confira.") : "")
+    : d.motivo === "cpf" ? `Veio pelo link de ${dono.nome}, mas a ficha já tem outro CPF. Confira antes de salvar.`
+    : `Veio pelo link de ${dono.nome}, mas o nome e o WhatsApp não batem com o cadastro. Confira se foi ${primeiroNome(dono.nome)} quem preencheu.`;
   const quando = (c.criado_em || "").slice(0, 10);
   const card = el(`<div class="cad-item">
       <div class="cad-top"><b>${esc(d.nome || "Sem nome")}</b><span>${quando ? "recebido em " + fmtDataCurta(quando) : ""}</span></div>
-      <div class="meta">${[esc(d.whatsapp || ""), esc(d.email || ""), esc(d.modalidade || "")].filter(Boolean).join(" · ")}</div>
+      <div class="meta">${[esc(d.whatsapp || ""), esc(d.email || ""), esc(d.modalidade || ""), d.dia_pagamento ? "prefere pagar no dia " + esc(d.dia_pagamento) : ""].filter(Boolean).join(" · ")}</div>
       <details><summary>Ver todos os dados</summary>
         <dl class="ficha-dl">${CAMPOS_FICHA.filter(([k]) => d[k]).map(([k, r]) => `<dt>${r}</dt><dd>${esc(valorFicha(k, d[k]))}</dd>`).join("")}</dl></details>
       <div class="field" style="margin:10px 0 8px"><label>Este cadastro é de</label>
@@ -1682,12 +1882,29 @@ function cartaoCadastro(c, alunos) {
           <option value="novo">Aluno novo (criar o cadastro)</option>
           ${ativos.map(a => `<option value="${a.id}" ${palpite && palpite.id === a.id ? "selected" : ""}>${esc(a.nome)}</option>`).join("")}
         </select>
-        ${palpite ? `<div class="hint">${igual ? "Achei um aluno com o mesmo nome." : "Parece ser este aluno; confira."}</div>` : ""}</div>
+        ${porque ? `<div class="hint">${esc(porque)}</div>` : ""}</div>
+      ${d.dia_pagamento ? `<div class="field cad-venc"><label><input type="checkbox" data-a="venc"> <span></span></label></div>` : ""}
       <div class="btn-group">
         <button class="btn" data-a="salvar">Salvar na ficha</button>
         <button class="btn ghost" data-a="fora">Descartar</button>
       </div></div>`);
   const sel = card.querySelector("select"), bSalvar = card.querySelector('[data-a="salvar"]');
+  // O aluno disse o melhor dia para pagar: o vencimento passa para esse dia.
+  // Vem marcado; desmarque se quiser manter o vencimento atual.
+  const chkVenc = card.querySelector('[data-a="venc"]');
+  const ajustarVenc = () => {
+    if (!chkVenc) return;
+    const al = sel.value === "novo" ? null : alunos.find(a => a.id === +sel.value);
+    const avulso = al && al.cobranca === "avulsa";
+    chkVenc.closest(".cad-venc").hidden = !!avulso;
+    const igualAoAtual = !!al && +al.dia_vencimento === +d.dia_pagamento;
+    chkVenc.checked = !igualAoAtual;
+    chkVenc.nextElementSibling.textContent = !al ? `Vencimento da mensalidade no dia ${d.dia_pagamento}`
+      : igualAoAtual ? `O vencimento já é no dia ${d.dia_pagamento}`
+      : `Trocar o vencimento para o dia ${d.dia_pagamento} (hoje é dia ${al.dia_vencimento})`;
+    chkVenc.disabled = igualAoAtual;
+  };
+  sel.addEventListener("change", ajustarVenc); ajustarVenc();
   bSalvar.addEventListener("click", async () => {
     bSalvar.disabled = true;
     try {
@@ -1700,10 +1917,16 @@ function cartaoCadastro(c, alunos) {
           nome: d.nome, tipo: personal ? "personal" : "corrida", cobranca: personal ? "avulsa" : "mensal",
           grupo: personal ? "" : m === "forca" ? "Força" : m.includes("forca") ? "Corrida e Força" : m.startsWith("corrida") ? "Corrida" : "",
           mes_inicio: personal ? "" : hojeISO().slice(0, 7),
+          dia_vencimento: chkVenc && chkVenc.checked ? +d.dia_pagamento : 5,
         }) });
         alunoId = criado.id;
       }
-      const aluno = await api(`/cadastros/${c.id}/vincular`, { method: "POST", body: JSON.stringify({ aluno_id: +alunoId }) });
+      const antes = criado ? criado : alunos.find(a => a.id === +alunoId);
+      let aluno = await api(`/cadastros/${c.id}/vincular`, { method: "POST", body: JSON.stringify({ aluno_id: +alunoId }) });
+      // o vínculo já passa o vencimento para o dia escolhido; desmarcado, volta ao que era
+      if (chkVenc && !chkVenc.checked && antes && +aluno.dia_vencimento !== +antes.dia_vencimento) {
+        aluno = await api(`/alunos/${alunoId}`, { method: "PUT", body: JSON.stringify({ dia_vencimento: +antes.dia_vencimento }) });
+      }
       toast(criado ? `${primeiroNome(aluno.nome)} cadastrado. Complete o plano e o valor.` : `Dados salvos na ficha de ${primeiroNome(aluno.nome)}.`);
       await renderAlunos();
       if (criado) formAluno(aluno);
