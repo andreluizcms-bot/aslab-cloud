@@ -737,11 +737,13 @@ async function renderAlunos() {
   alunosDados = alunos;
 
   const head = titulo("Alunos", "", `<div class="btn-group">
+      <button class="btn ghost" id="linkNovo">Link para aluno novo</button>
       <button class="btn ghost" id="linkCad">Links de cadastro</button>
       <button class="btn ghost" id="linkAnam">Links de anamnese</button>
       <button class="btn" id="novo">${icon("plus")} Novo aluno</button></div>`);
   head.querySelector("#novo").addEventListener("click", () => formAluno());
   head.querySelector("#linkCad").addEventListener("click", () => linksCadastro("cadastro"));
+  head.querySelector("#linkNovo").addEventListener("click", () => linkAlunoNovo());
   head.querySelector("#linkAnam").addEventListener("click", () => linksCadastro("anamnese"));
   view.appendChild(head);
 
@@ -1665,6 +1667,44 @@ const CONVITE = {
   cadastro: { link: linkDe, msg: MSG_CONVITE, chave: "msgConvite", titulo: "Links de cadastro" },
   anamnese: { link: linkAnamnese, msg: MSG_ANAMNESE, chave: "msgAnamnese", titulo: "Links de anamnese" },
 };
+// Aluno que ainda não está no app: link de uso único (30 dias). O cadastro dele chega
+// na caixa "Cadastros para conferir", já com "Aluno novo" escolhido.
+const MSG_NOVO = "Oi{nome}! Seja bem-vindo(a) ao AS Endurance Lab. Para eu fazer o seu cadastro, preencha seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você já escolhe o dia do pagamento da mensalidade. Esse link é só seu, então não repasse para outra pessoa.";
+function linkAlunoNovo() {
+  const corpo = el(`<div>
+      <p class="hint" style="margin-top:0">Cada link serve para uma pessoa e vale uma vez, por 30 dias. O que ela preencher aparece em "Cadastros para conferir", e você cria o aluno a partir dali.</p>
+      <div class="field"><label>Nome (opcional)</label><input name="nome" placeholder="Para a mensagem sair com o nome"></div>
+      <div class="field"><label>WhatsApp (opcional)</label><input name="tel" inputmode="tel" placeholder="(11) 99999-9999"></div>
+      <div class="btn-group"><button class="btn" data-a="gerar">Gerar link</button></div>
+      <div data-a="pronto" hidden style="margin-top:14px">
+        <div class="field"><label>Mensagem</label><textarea rows="6" data-a="msg"></textarea></div>
+        <div class="btn-group">
+          <button class="btn" data-a="whats">Abrir conversa</button>
+          <button class="btn ghost" data-a="copiarMsg">Copiar mensagem</button>
+          <button class="btn ghost" data-a="copiarLink">Copiar só o link</button>
+        </div></div></div>`);
+  openModal("Link para aluno novo", corpo);
+  const q = (a) => corpo.querySelector(`[data-a="${a}"]`);
+  let link = "";
+  q("gerar").addEventListener("click", async () => {
+    const nome = corpo.querySelector('[name="nome"]').value.trim(), tel = corpo.querySelector('[name="tel"]').value;
+    q("gerar").disabled = true;
+    try {
+      link = (await api(`/cadastros/convite-novo`, { method: "POST", body: JSON.stringify({ nome, telefone: tel }) })).link;
+    } catch (e) { q("gerar").disabled = false; return; }
+    q("msg").value = MSG_NOVO.replace("{nome}", nome ? ", " + primeiroNome(nome) : "").replace("{link}", link);
+    q("pronto").hidden = false; q("gerar").textContent = "Link gerado";
+    const w = waLink(tel, "");
+    q("whats").textContent = w ? "Abrir conversa" : "Abrir WhatsApp";
+  });
+  q("whats").addEventListener("click", () => {
+    const tel = corpo.querySelector('[name="tel"]').value;
+    const url = waLink(tel, q("msg").value) || `https://wa.me/?text=${encodeURIComponent(q("msg").value)}`;
+    window.open(url, "_blank");
+  });
+  q("copiarMsg").addEventListener("click", () => copiar(q("msg").value, "Mensagem copiada."));
+  q("copiarLink").addEventListener("click", () => copiar(link, "Link copiado."));
+}
 function modeloConvite(tipo = "cadastro") {
   const c = CONVITE[tipo];
   try {
@@ -1872,8 +1912,10 @@ function cartaoCadastro(c, alunos) {
   const ativos = alunos.filter(a => a.ativo).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const dono = c.aluno_id ? ativos.find(a => a.id === c.aluno_id) : null; // de quem era o link
   const igual = ativos.find(a => semAcento(a.nome).trim() === semAcento(d.nome).trim());
-  const palpite = dono || igual || palpiteAluno(d.nome || "", ativos);
-  const porque = !dono ? (palpite ? (igual ? "Achei um aluno com o mesmo nome." : "Parece ser este aluno; confira.") : "")
+  const NOVO = d.motivo === "novo"; // veio do link de aluno novo
+  const palpite = dono || igual || (NOVO ? null : palpiteAluno(d.nome || "", ativos));
+  const porque = NOVO ? (igual ? "Veio pelo link de aluno novo, mas já existe um aluno com este nome. Confira." : "Veio pelo link de aluno novo.")
+    : !dono ? (palpite ? (igual ? "Achei um aluno com o mesmo nome." : "Parece ser este aluno; confira.") : "")
     : d.motivo === "cpf" ? `Veio pelo link de ${dono.nome}, mas a ficha já tem outro CPF. Confira antes de salvar.`
     : `Veio pelo link de ${dono.nome}, mas o nome e o WhatsApp não batem com o cadastro. Confira se foi ${primeiroNome(dono.nome)} quem preencheu.`;
   const quando = (c.criado_em || "").slice(0, 10);
