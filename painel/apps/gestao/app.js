@@ -1655,9 +1655,9 @@ const LINK_CADASTRO = "https://asendurancelab-cadastro.netlify.app";
 // Cada aluno tem o próprio link: o código dele vai no endereço e o que ele preencher
 // entra direto na ficha dele. Sem código o formulário não abre.
 const linkDe = (a) => `${LINK_CADASTRO}/?c=${a.cadastro_token}`;
-const MSG_CONVITE = "Oi, {nome}! Estou atualizando o cadastro dos alunos. É só preencher seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você escolhe o melhor dia do mês para o pagamento. Esse link é só seu, então não repasse para outra pessoa.";
-// texto padrão antigo: parecia que o dia do pagamento era outro link. Se ficou salvo no aparelho, troca pelo novo.
-const MSG_CONVITE_ANTIGA = "Oi, {nome}! Estou atualizando o cadastro dos alunos. Preenche seus dados aqui, leva uns dois minutos, e já escolhe o melhor dia do mês para o pagamento: {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
+const MSG_CONVITE = "Oi, {nome}! Estou atualizando o cadastro dos alunos. É só preencher seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você já escolhe o dia do pagamento da mensalidade. Esse link é só seu, então não repasse para outra pessoa.";
+// textos padrão antigos: se um deles ficou salvo no aparelho, troca pelo novo.
+const MSGS_ANTIGAS = ["Oi, {nome}! Estou atualizando o cadastro dos alunos. É só preencher seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você escolhe o melhor dia do mês para o pagamento. Esse link é só seu, então não repasse para outra pessoa.", "Oi, {nome}! Estou atualizando o cadastro dos alunos. Preenche seus dados aqui, leva uns dois minutos, e já escolhe o melhor dia do mês para o pagamento: {link}\n\nEsse link é só seu, então não repasse para outra pessoa."];
 // Anamnese: mesmo código do aluno, outra página do mesmo site.
 const linkAnamnese = (a) => `${LINK_CADASTRO}/anamnese?c=${a.cadastro_token}`;
 const MSG_ANAMNESE = "Oi, {nome}! Seja bem-vindo(a) ao AS Endurance Lab. Antes de montar seus treinos, preciso que você responda a anamnese: são perguntas sobre sua rotina, saúde e objetivos, leva uns dez minutos. {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
@@ -1669,7 +1669,7 @@ function modeloConvite(tipo = "cadastro") {
   const c = CONVITE[tipo];
   try {
     const salvo = localStorage.getItem(c.chave);
-    return salvo && salvo !== MSG_CONVITE_ANTIGA ? salvo : c.msg;
+    return salvo && !MSGS_ANTIGAS.includes(salvo) ? salvo : c.msg;
   } catch (e) { return c.msg; }
 }
 function textoConvite(modelo, a, tipo = "cadastro") {
@@ -1684,7 +1684,7 @@ async function copiar(texto, aviso) {
 const CAMPOS_FICHA = [["cpf", "CPF"], ["nascimento", "Nascimento"], ["email", "E-mail"], ["whatsapp", "WhatsApp informado"],
   ["cep", "CEP"], ["endereco", "Endereço"], ["cidade", "Cidade e estado"],
   ["emergencia_nome", "Emergência: quem avisar"], ["emergencia_tel", "Emergência: telefone"],
-  ["dia_pagamento", "Melhor dia para pagar"], ["pagador_nome", "Quem paga (nome)"], ["pagador_cpf", "Quem paga (CPF)"],
+  ["dia_pagamento", "Dia do pagamento"], ["pagador_nome", "Quem paga (nome)"], ["pagador_cpf", "Quem paga (CPF)"],
   ["modalidade", "Modalidade informada"], ["observacao", "Observações do aluno"]];
 
 // No app local a ficha vem como texto JSON; na nuvem, já como objeto.
@@ -1894,7 +1894,7 @@ function cartaoCadastro(c, alunos) {
         <button class="btn ghost" data-a="fora">Descartar</button>
       </div></div>`);
   const sel = card.querySelector("select"), bSalvar = card.querySelector('[data-a="salvar"]');
-  // O aluno disse o melhor dia para pagar: o vencimento passa para esse dia.
+  // O aluno escolheu o dia do pagamento: o vencimento passa para esse dia.
   // Vem marcado; desmarque se quiser manter o vencimento atual.
   const chkVenc = card.querySelector('[data-a="venc"]');
   const ajustarVenc = () => {
