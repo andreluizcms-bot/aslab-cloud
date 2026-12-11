@@ -966,7 +966,8 @@ async function formAluno(aluno = null) {
       if (!r.atual) { sit.textContent = "Ainda não respondeu. O link só vale para este aluno."; return; }
       const n = (r.atual.alertas || []).length;
       sit.innerHTML = `Respondeu em ${esc(fmtDataCurta(String(r.atual.criado_em).slice(0, 10)))}.` +
-        (n ? ` <b class="txt-alerta">${n === 1 ? "Um “sim”" : n + " “sim”"} no PAR-Q.</b>` : "");
+        (n ? ` <b class="txt-alerta">${n === 1 ? "Um “sim”" : n + " “sim”"} no PAR-Q.</b>` : "") +
+        (Date.now() - new Date(r.atual.criado_em).getTime() > 365 * 86400000 ? ` <b class="txt-alerta">Faz mais de um ano: vale pedir de novo.</b>` : "");
       bVer.hidden = false;
       bVer.addEventListener("click", () => verAnamnese(aluno, () => formAluno(aluno), r));
     }).catch(() => { sit.textContent = "Não consegui ver agora se já respondeu."; });
@@ -1823,7 +1824,8 @@ async function linksCadastro(tipo = "cadastro") {
       vis.forEach(a => {
         const u = ultimo.get(a.id), tel = temTel(a), f = fichaDe(a);
         const alerta = ANAM && respondeu(a) && anam.get(a.id).alertas ? ` <span class="badge atrasado" title="Respondeu sim no PAR-Q">PAR-Q</span>` : "";
-        const sit = respondeu(a) ? `<span class="badge pago">respondeu ${fmtDataCurta(quando(a))}</span>${alerta}`
+        const velha = ANAM && respondeu(a) && Date.now() - new Date(anam.get(a.id).criado_em).getTime() > 365 * 86400000;
+        const sit = respondeu(a) ? `<span class="badge ${velha ? "atrasado" : "pago"}" ${velha ? 'title="Respondida há mais de um ano"' : ""}>respondeu ${fmtDataCurta(quando(a))}</span>${alerta}`
           : !tel ? `<span class="badge neutro">sem telefone</span>`
           : !u ? "" : u.status === "pendente" ? `<span class="badge pendente">na fila</span>`
           : u.status === "enviado" ? `<span class="badge pago">enviado ${fmtDataCurta(String(u.enviado_em || u.criado_em).slice(0, 10))}</span>`
@@ -1894,13 +1896,17 @@ async function verAnamnese(aluno, voltar, pronto) {
     r.anteriores && r.anteriores.length ? ` · ${plural(r.anteriores.length, "resposta anterior", "respostas anteriores")} guardada${r.anteriores.length > 1 ? "s" : ""}` : ""}.</p>`;
   if ((at.alertas || []).length) h += `<div class="anam-alerta"><b>PAR-Q com “sim”</b><ul>${at.alertas.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
     <span>Vale pedir liberação médica antes de começar ou de subir a carga.</span></div>`;
+  const atencao = (at.respostas || []).filter(x => x.atencao);
+  if (atencao.length) h += `<div class="anam-alerta"><b>Pontos de atenção</b><ul>${atencao.map(x => `<li>${esc(x.pergunta)} <i>${esc(x.resposta)}</i></li>`).join("")}</ul>
+    <span>Converse com a aluna antes de montar o treino e, se for o caso, peça avaliação médica.</span></div>`;
+  if (Date.now() - dt.getTime() > 365 * 86400000) h += `<p class="hint txt-alerta">Respondida há mais de um ano. Vale mandar o link de novo para atualizar.</p>`;
   const porSecao = new Map();
   (at.respostas || []).forEach(x => { if (!porSecao.has(x.secao)) porSecao.set(x.secao, []); porSecao.get(x.secao).push(x); });
   porSecao.forEach((itens, secao) => {
     h += `<section><h4>${esc(secao)}</h4><dl>${itens.map(x => {
       let v = Array.isArray(x.resposta) ? x.resposta.join(", ") : x.resposta;
       if (/^\d{4}-\d{2}-\d{2}$/.test(v)) v = fmtData(v);
-      const sim = /^parq_/.test(x.id) && v === "Sim";
+      const sim = x.atencao || (/^parq_/.test(x.id) && v === "Sim");
       return `<div${sim ? ' class="sim"' : ""}><dt>${esc(x.pergunta)}</dt><dd>${esc(v)}</dd></div>`;
     }).join("")}</dl></section>`;
   });
