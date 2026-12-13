@@ -2180,6 +2180,19 @@ def hrv_equipe(day_iso, dias=60):
     con.close()
     return df
 
+def _sem_acento(t):
+    import unicodedata
+    t=unicodedata.normalize("NFKD", str(t)); return " ".join("".join(c for c in t if not unicodedata.combining(c)).lower().split())
+
+def hrv_grupos():
+    """{id: grupo} de todos os grupos do TP (Lab + Manakai Run, Compartilhado, My Athletes...),
+    pelo data/gerador_atletas.json que o sync_grupos.py grava. Vazio se o arquivo não existir."""
+    try:
+        return {str(x["id"]): (x["nome"], x.get("grupo") or "")
+                for x in json.load(open(os.path.join(BASE, "data", "gerador_atletas.json")))["atletas"]}
+    except Exception:
+        return {}
+
 def hrv_resumo(g, hoje):
     """Baseline/limiar/CV de um atleta a partir da série dos últimos 60 dias."""
     h=g.dropna(subset=["hrv"]).copy()
@@ -2245,7 +2258,7 @@ def hrv_chart_svg(r, hoje):
             f'<text class="ax" x="{W-padr+3}" y="{yl+3:.1f}" fill="{HRV_VERM}">{r["limiar"]:.1f}</text>'
             f'<path d="{path}" fill="none" stroke="{P["mut"]}" stroke-width="1.4" opacity=".8"/>{pts}</svg>')
 
-def hrv_card(nome, aid, r):
+def hrv_card(nome, aid, r, grupo=""):
     av=avatar_bytes(aid)
     avh=(f'<img src="data:image/jpeg;base64,{base64.b64encode(av).decode()}">' if av
          else f'<div class="mono">{initials(nome)}</div>')
@@ -2254,7 +2267,7 @@ def hrv_card(nome, aid, r):
     pr="".join(f'<i style="background:{cor[x]}" title="{d.strftime("%d/%m")} · {hrv_fmt(v)+" ms" if v is not None else "sem medição"}"></i>'
                for d,x,v in zip(_d14, r["s14"], r["v30"][-14:]))
     dias_sem=(dt.date.today()-r["data"]).days
-    upd=f'Última atualização: {r["data"].strftime("%d/%m/%Y")}'+(f' · há {dias_sem}d' if dias_sem>1 else '')
+    upd=(f'{_html.escape(grupo)} · ' if grupo else '')+f'Última atualização: {r["data"].strftime("%d/%m/%Y")}'+(f' · há {dias_sem}d' if dias_sem>1 else '')
     if r["alerta"]: tag='<span class="tag alerta">Alerta</span>'
     elif r["abaixo30"]==0: tag='<span class="tag ok">Estável</span>'
     else: tag='<span class="tag">Monitorar</span>'
@@ -2283,7 +2296,7 @@ def hrv_card(nome, aid, r):
             f'<div class="msg">{msg}</div>{auxh}</div>')
 
 def page_hrv(month):
-    hero("HRV da Equipe", "Variabilidade da frequência cardíaca de todos os atletas com métricas no TrainingPeaks", "Recuperação")
+    hero("HRV da Equipe", "Variabilidade da frequência cardíaca dos atletas de todos os grupos do TrainingPeaks", "Recuperação")
     hoje=dt.date.today()
     b=st.columns([1.6,4.4], vertical_alignment="center")
     if b[0].button("Atualizar HRV de hoje", key="hrv_refresh"):
@@ -2292,47 +2305,61 @@ def page_hrv(month):
             hrv_equipe.clear(); metricas_serie.clear()
             st.success("Métricas dos últimos 10 dias atualizadas, incluindo hoje."); st.rerun()
         else: st.error("A atualização falhou — veja o log acima.")
-    b[1].caption("Puxa HRV, FC de repouso e sono dos últimos 10 dias de todos os atletas ativos direto do TrainingPeaks (≈1 min). "
+    b[1].caption("Puxa HRV, FC de repouso e sono dos últimos 10 dias dos atletas de todos os grupos direto do TrainingPeaks (≈1 min). "
                  "A coleta automática das 14h também atualiza.")
     df=hrv_equipe(hoje.isoformat())
     if df.empty or df["hrv"].notna().sum()==0:
         st.info("Nenhuma métrica de HRV no banco ainda — rode **Atualizar todos** na Visão da Equipe."); return
-    res=[]; antigos=[]
+    grupos=hrv_grupos()
+    if grupos: df=df[df["aid"].astype(str).isin(grupos)]
+    res=[]; antigos=[]; vistos=set()
     for (aid,nome),g in df.groupby(["aid","nome"], sort=False):
-        nome=nome or str(aid)
+        aid=str(aid); vistos.add(aid)
+        nome=nome or (grupos.get(aid) or (aid,))[0]
+        gr=(grupos.get(aid) or ("",""))[1]
         r=hrv_resumo(g, hoje)
         if r is None:
-            if g["hrv"].notna().any(): antigos.append((nome, int(g["hrv"].notna().sum())))
+            antigos.append((nome, gr, int(g["hrv"].notna().sum()), int(g["fc_rep"].notna().sum()), int(g["sono_h"].notna().sum())))
             continue
-        if (hoje-r["data"]).days>14: antigos.append((nome, r["n"])); continue
-        res.append((nome, str(aid), r))
-    n_alerta=sum(1 for _,_,r in res if r["alerta"])
-    n_hoje=sum(1 for _,_,r in res if (hoje-r["data"]).days<=1)
-    cv_med=(sum(r["cv"] for _,_,r in res)/len(res)) if res else 0
+        if (hoje-r["data"]).days>14:
+            antigos.append((nome, gr, r["n"], int(g["fc_rep"].notna().sum()), int(g["sono_h"].notna().sum()))); continue
+        res.append((nome, aid, r, gr))
+    for aid,(nome,gr) in grupos.items():
+        if aid not in vistos: antigos.append((nome, gr, 0, 0, 0))
+    n_alerta=sum(1 for _,_,r,_ in res if r["alerta"])
+    n_hoje=sum(1 for _,_,r,_ in res if (hoje-r["data"]).days<=1)
+    cv_med=(sum(r["cv"] for _,_,r,_ in res)/len(res)) if res else 0
     c=st.columns(4)
     c[0].metric("Atletas monitorados", len(res))
     c[1].metric("Atualizados nas últimas 24h", n_hoje)
     c[2].metric("Em alerta", n_alerta)
     c[3].metric("CV médio do HRV", f"{cv_med:.1f}%")
     f=st.columns([2.2,1.6,1.2], vertical_alignment="bottom")
-    busca=f[0].text_input("Buscar atleta", "", key="hrv_busca").strip().lower()
-    ordem=f[1].selectbox("Ordenar por", ["Alerta primeiro","Dias abaixo do limiar","Nome","Última atualização"], key="hrv_ordem")
+    TODOS="Todos os atletas"
+    nomes=sorted({x[0] for x in res}, key=lambda n: _sem_acento(n))
+    busca=f[0].selectbox("Buscar atleta", [TODOS]+nomes, key="hrv_busca_sel",
+                         help="Abra a lista e escolha o atleta. Dá para digitar o começo do nome para achar mais rápido.")
+    ordem=f[1].selectbox("Ordenar por", ["Nome","Alerta primeiro","Dias abaixo do limiar","Última atualização"], key="hrv_ordem")
     so_alerta=f[2].checkbox("Só em alerta", key="hrv_so_alerta")
-    itens=[x for x in res if (not busca or busca in x[0].lower()) and (not so_alerta or x[2]["alerta"])]
-    if ordem=="Nome": itens.sort(key=lambda x: x[0].lower())
-    elif ordem=="Dias abaixo do limiar": itens.sort(key=lambda x: (-x[2]["abaixo30"], -x[2]["abaixo7"], x[0].lower()))
-    elif ordem=="Última atualização": itens.sort(key=lambda x: (-x[2]["data"].toordinal(), x[0].lower()))
-    else: itens.sort(key=lambda x: (not x[2]["alerta"], -x[2]["abaixo7"], -x[2]["abaixo30"], x[0].lower()))
+    itens=[x for x in res if (busca==TODOS or x[0]==busca) and (not so_alerta or x[2]["alerta"])]
+    nk=lambda x: _sem_acento(x[0])
+    if ordem=="Nome": itens.sort(key=nk)
+    elif ordem=="Dias abaixo do limiar": itens.sort(key=lambda x: (-x[2]["abaixo30"], -x[2]["abaixo7"], nk(x)))
+    elif ordem=="Última atualização": itens.sort(key=lambda x: (-x[2]["data"].toordinal(), nk(x)))
+    else: itens.sort(key=lambda x: (not x[2]["alerta"], -x[2]["abaixo7"], -x[2]["abaixo30"], nk(x)))
     if not itens:
         st.caption("Nenhum atleta bate com esse filtro."); return
-    st.markdown('<div class="hrvg">'+"".join(hrv_card(n,a,r) for n,a,r in itens)+'</div>', unsafe_allow_html=True)
+    st.markdown('<div class="hrvg">'+"".join(hrv_card(n,a,r,gr) for n,a,r,gr in itens)+'</div>', unsafe_allow_html=True)
     st.caption("Baseline = média dos últimos 30 dias · limiar = baseline − 1 desvio-padrão · CV = desvio/baseline. "
                "Alerta = 2+ dias abaixo do limiar na última semana ou média 7d abaixo do limiar. "
                "Dados vêm das métricas diárias do TrainingPeaks (relógio/anel do atleta) na coleta das 14h.")
     if antigos:
         with st.expander(f"Sem HRV recente · {len(antigos)} atleta(s)"):
-            st.caption("Com dados antigos (mais de 14 dias) ou menos de 5 dias registrados nos últimos 60 dias.")
-            html_table(pd.DataFrame([{"Atleta":n,"Dias com HRV (60d)":k} for n,k in sorted(antigos, key=lambda x:(-x[1],x[0].lower()))]), num={"Dias com HRV (60d)"})
+            st.caption("Atletas dos grupos que não mandaram HRV ao TrainingPeaks nas últimas 2 semanas, ou com menos de 5 dias nos últimos 60. "
+                       "Quem tem zero em tudo não tem relógio ou anel sincronizando métricas diárias com o TP.")
+            html_table(pd.DataFrame([{"Atleta":n,"Grupo":gr,"Dias com HRV (60d)":k,"Dias com FC repouso":fc,"Dias com sono":so}
+                                     for n,gr,k,fc,so in sorted(antigos, key=lambda x:_sem_acento(x[0]))]),
+                       num={"Dias com HRV (60d)","Dias com FC repouso","Dias com sono"})
 
 
 def page_revisao(month):
