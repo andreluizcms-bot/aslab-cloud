@@ -844,6 +844,13 @@ function pintarListaAlunos() {
   });
 }
 
+// Tabela de planos online de dezembro/2026 (valor por mês). Só sugere no cadastro de aluno novo:
+// quem já é aluno continua com o valor que tem.
+const TABELA_PLANOS = [
+  ["Corrida ou força", "Corrida", [["Mensal", 359.90], ["Trimestral", 329.90], ["Semestral", 299.90], ["Anual", 259.90]]],
+  ["Corrida + força", "Corrida e Força", [["Mensal", 609.90], ["Trimestral", 549.90], ["Semestral", 479.90], ["Anual", 409.90]]],
+];
+
 async function formAluno(aluno = null) {
   const a = aluno || { tipo: "personal", cobranca: "avulsa", nome: "", telefone: "", valor_aula: "", plano_nome: "", plano_valor: "", dia_vencimento: 5, data_renovacao: "", observacao: "", ativo: 1 };
   const modo = a.tipo === "corrida" ? "corrida" : (a.cobranca === "mensal" ? "personal_mensal" : "personal_avulsa");
@@ -867,6 +874,13 @@ async function formAluno(aluno = null) {
       </div>
 
       <div id="camposMensal" class="${modo !== "personal_avulsa" ? "" : "hidden"}">
+        ${aluno ? "" : `<div class="field"><label>Plano da tabela (dezembro de 2026)</label>
+          <select id="tabelaPlano">
+            <option value="">Outro valor (preencher abaixo)</option>
+            ${TABELA_PLANOS.map(([mod, grupo, prazos], i) => `<optgroup label="${mod}">${prazos.map(([pz, v], j) =>
+              `<option value="${i}-${j}">${mod} · ${pz} · ${money(v)}/mês</option>`).join("")}</optgroup>`).join("")}
+          </select>
+          <div class="hint">Preenche plano, valor e grupo. Dá para mudar o valor depois.</div></div>`}
         <div class="field-row">
           <div class="field"><label>Plano</label><input name="plano_nome" value="${esc(a.plano_nome || "")}" placeholder="Ex: Mensal, Premium"></div>
           <div class="field"><label>Valor/mês (R$)</label><input type="number" step="0.01" name="plano_valor" value="${a.plano_valor}"></div>
@@ -914,6 +928,18 @@ async function formAluno(aluno = null) {
           <button type="submit" class="btn">Salvar</button>
         </div>
       </div></form>`);
+
+  const tabelaSel = form.querySelector("#tabelaPlano");
+  if (tabelaSel) tabelaSel.addEventListener("change", () => {
+    if (!tabelaSel.value) return;
+    const [i, j] = tabelaSel.value.split("-").map(Number);
+    const [mod, grupo, prazos] = TABELA_PLANOS[i];
+    const [pz, v] = prazos[j];
+    form.querySelector('[name="plano_nome"]').value = `${mod} · ${pz}`;
+    form.querySelector('[name="plano_valor"]').value = v.toFixed(2);
+    form.querySelector('[name="grupo"]').value = grupo;
+    if (modoSel.value === "personal_avulsa") { modoSel.value = "corrida"; modoSel.dispatchEvent(new Event("change")); }
+  });
 
   const modoSel = form.querySelector("#modo");
   modoSel.addEventListener("change", () => {
