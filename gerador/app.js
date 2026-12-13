@@ -2200,7 +2200,7 @@ function pintarPrevia() {
           <b>${s.titulo}${s.fixado ? ' <span class="tag-edit">definido</span>' : ""}${s.editado ? ' <span class="tag-edit">editado</span>' : s.ajustado ? ' <span class="tag-edit">ajustado</span>' : ""}${s.movido ? ' <span class="tag-edit">movido</span>' : ""}${s.teste ? ' <span class="tag-edit teste">teste</span>' : ""}</b>
           ${s.nota ? `<div class="nota-prev" title="${s.nota.replace(/"/g, "&quot;")}"><svg><use href="#ic-nota"/></svg> ${s.nota.length > 46 ? s.nota.slice(0, 46) + "…" : s.nota}</div>` : ""}
           ${s.forca ? corpo : `<div class="num">${s.bike ? "" : s.km + " km · "}${s.minutos} min${s.tss ? ` · TSS ${s.tss}` : ""}${lim}</div>${svg(s.desenho)}`}
-          <div class="card-acoes"><button class="ghost trocar" data-i="${i}" title="${s.forca ? "Editar os exercícios deste dia" : "Trocar ou editar este treino"}"><svg><use href="#ic-editar"/></svg>${s.forca ? "exercícios" : "editar"}</button><button class="ghost excluir" data-i="${i}" title="Excluir este treino da prévia" aria-label="Excluir este treino">×</button></div>
+          <div class="card-acoes">${s.forca ? `<button class="ghost ver-videos" data-i="${i}" title="Fotos e vídeos dos exercícios">▶ vídeos</button>` : ""}<button class="ghost trocar" data-i="${i}" title="${s.forca ? "Editar os exercícios deste dia" : "Trocar ou editar este treino"}"><svg><use href="#ic-editar"/></svg>${s.forca ? "exercícios" : "editar"}</button><button class="ghost excluir" data-i="${i}" title="Excluir este treino da prévia" aria-label="Excluir este treino">×</button></div>
         </div>`;
         }).join("");
         const dataDia = porDia[d][0][0].data;
@@ -2530,6 +2530,71 @@ async function detalheEx(id) {
   if (!DET_EX[id]) DET_EX[id] = await api(`/api/forca/exercicio/${id}`);
   return DET_EX[id];
 }
+// ---- vídeos dos exercícios (biblioteca do TrainingPeaks) ----
+// O TP guarda um link de vídeo por exercício (YouTube, um ou outro Vimeo). A miniatura é a do próprio vídeo.
+function videoDe(url) {
+  const u = String(url || "");
+  if (!/^https:\/\//.test(u)) return null;
+  const y = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/))([\w-]{11})/);
+  if (y) return { url: u, thumb: `https://img.youtube.com/vi/${y[1]}/mqdefault.jpg`,
+    player: `https://www.youtube-nocookie.com/embed/${y[1]}?autoplay=1&rel=0` };
+  const v = u.match(/vimeo\.com\/(\d+)/);
+  return { url: u, thumb: null, player: v ? `https://player.vimeo.com/video/${v[1]}?autoplay=1` : null };
+}
+function capaVideo(video, nome) {
+  const v = videoDe(video);
+  if (!v) return `<div class="vx-capa sem">sem vídeo no TrainingPeaks</div>`;
+  if (!v.player) return `<a class="vx-capa sem" href="${attr(v.url)}" target="_blank" rel="noopener noreferrer">abrir vídeo</a>`;
+  return `<button type="button" class="vx-capa" data-player="${attr(v.player)}" aria-label="Ver o vídeo de ${attr(nome)}">` +
+    `${v.thumb ? `<img src="${attr(v.thumb)}" alt="" loading="lazy">` : ""}<span class="vx-play" aria-hidden="true">▶</span></button>`;
+}
+document.addEventListener("click", (e) => {      // miniatura vira o player no próprio lugar
+  const c = e.target.closest && e.target.closest("button.vx-capa");
+  if (!c) return;
+  const f = document.createElement("iframe");
+  f.className = "vx-capa";
+  f.src = c.dataset.player;
+  f.title = c.getAttribute("aria-label") || "Vídeo do exercício";
+  f.allow = "autoplay; fullscreen; encrypted-media; picture-in-picture";
+  f.allowFullscreen = true;
+  f.referrerPolicy = "strict-origin-when-cross-origin";
+  c.replaceWith(f);
+});
+async function abrirVideos(sessao) {
+  document.querySelector(".vx-fundo")?.remove();
+  const voltaFoco = document.activeElement;
+  const blocos = (sessao.forca && (sessao.forca.blocos || sessao.forca.lista)) || [];
+  const series = {};
+  ((sessao.forca && sessao.forca.lista) || []).forEach((b) => b.exercicios.forEach((x) => { series[x.nome] = x.series; }));
+  const exs = blocos.flatMap((b) => (b.exercicios || []).map((x) =>
+    ({ id: x.id, nome: x.nome, bloco: b.titulo || b.bloco || b.tipo || "" })));
+  const f = document.createElement("div");
+  f.className = "vx-fundo";
+  f.innerHTML = `<div class="vx" role="dialog" aria-modal="true" aria-label="Vídeos dos exercícios">
+    <div class="vx-cab"><div><h2>${html(sessao.titulo)}</h2><small>Vídeos da biblioteca do TrainingPeaks</small></div>
+    <button type="button" class="ghost vx-fecha" aria-label="Fechar">×</button></div>
+    <div class="vx-grade"><p class="dica">buscando os vídeos…</p></div></div>`;
+  document.body.appendChild(f);
+  const fechar = () => { f.remove(); document.removeEventListener("keydown", tecla); voltaFoco?.focus?.(); };
+  const tecla = (e) => { if (e.key === "Escape") { e.stopPropagation(); fechar(); } };
+  document.addEventListener("keydown", tecla);
+  f.addEventListener("mousedown", (e) => { if (e.target === f) fechar(); });
+  f.querySelector(".vx-fecha").onclick = fechar;
+  f.querySelector(".vx-fecha").focus();
+  const grade = f.querySelector(".vx-grade");
+  try {
+    const r = await api("/api/forca/videos", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ exercicios: exs.map(({ id, nome }) => ({ id, nome })) }) });
+    if (!f.isConnected) return;
+    grade.innerHTML = r.exercicios.map((x, k) => `<figure class="vx-item">
+      ${capaVideo(x.video, x.nome)}
+      <figcaption><small>${html(exs[k].bloco)}</small><b>${html(x.nome)}</b> <i>${html(series[x.nome] || "")}</i>
+      ${x.instrucoes ? `<details><summary>como fazer</summary><p>${html(x.instrucoes).replace(/\n/g, "<br>")}</p></details>` : ""}
+      ${videoDe(x.video) ? `<a href="${attr(x.video)}" target="_blank" rel="noopener noreferrer">abrir no site do vídeo</a>` : ""}
+      </figcaption></figure>`).join("") || `<p class="dica">Este treino não tem exercícios.</p>`;
+  } catch (err) { grade.innerHTML = `<p class="dica">Não consegui buscar os vídeos: ${html(err.message)}</p>`; }
+}
+
 // A biblioteca do TrainingPeaks espelhada: abre ao clicar em qualquer exercício.
 // aoEscolher(exercicio) recebe {id, nome, parametros}
 function abrirBibliotecaEx(atual, aoEscolher) {
@@ -2605,7 +2670,8 @@ function abrirBibliotecaEx(atual, aoEscolher) {
       const x = await detalheEx(e.id);
       d.innerHTML = `${x.instrucoes ? `<p>${html(x.instrucoes).replace(/\n/g, "<br>")}</p>` : `<p class="dica">Sem instruções na biblioteca.</p>`}
         <div class="bibex-det-acoes"><button type="button" class="primario bibex-usar">Usar este exercício</button>
-        ${/^https:\/\//.test(x.video || "") ? `<a href="${attr(x.video)}" target="_blank" rel="noopener noreferrer">Ver vídeo</a>` : ""}</div>`;
+        ${videoDe(x.video) ? `<a href="${attr(x.video)}" target="_blank" rel="noopener noreferrer">Abrir no site do vídeo</a>` : ""}</div>`;
+      d.insertAdjacentHTML("afterbegin", `<div class="bibex-video">${capaVideo(x.video, e.nome)}</div>`);
     } catch (err) { d.textContent = "Não consegui abrir os detalhes: " + err.message; }
   };
   busca.oninput = () => BIB_EX && pintar();
@@ -2885,6 +2951,8 @@ $("#lista-treinos").onclick = (e) => {
     document.querySelector(`.editor[data-e="${exc.dataset.i}"] .ed-ex-bloco[data-b="${exc.dataset.b}"] .ed-ex[data-e="${exc.dataset.e}"] .ex-nome`)?.click();
     return;
   }
+  const vv = e.target.closest(".ver-videos");
+  if (vv) { const sessao = PREVIA && PREVIA.sessoes[+vv.dataset.i]; if (sessao) abrirVideos(sessao); return; }
   const ve = e.target.closest(".ver-exs");
   if (ve) {                                   // abre/fecha a lista completa de exercícios
     const card = ve.closest(".treino"); const aberto = card.classList.toggle("exs-aberto");

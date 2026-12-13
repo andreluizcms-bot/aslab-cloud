@@ -589,3 +589,23 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .orientacoes-aplicadas b { font: 500 12px var(--mono); color: var(--coral); display: block; margin-bottom: 2px; }
 .orientacoes-aplicadas ul { margin: 0; padding-left: 18px; }
 
+
+/* vídeos dos exercícios de força */
+.vx-fundo { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.vx { width: min(980px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--card2); border: 1px solid var(--linha); border-radius: 14px; overflow: hidden; }
+.vx-cab { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--linha2); }
+.vx-cab h2 { margin: 0; font-size: 18px; } .vx-cab small { color: var(--txt3); }
+.vx-grade { overflow: auto; padding: 14px 16px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); align-content: start; }
+.vx-item { margin: 0; min-width: 0; }
+.vx-item figcaption { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding-top: 6px; font-size: 13px; }
+.vx-item figcaption small { flex: 0 0 100%; color: var(--txt3); font-size: 11px; }
+.vx-item figcaption i { color: var(--txt2); font-style: normal; }
+.vx-item details { flex: 0 0 100%; font-size: 12px; color: var(--txt2); line-height: 1.5; }
+.vx-item summary { cursor: pointer; }
+.vx-item figcaption a { flex: 0 0 100%; font-size: 12px; color: var(--teal2); }
+.vx-capa { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #000; color: var(--txt3); cursor: pointer; }
+.vx-capa img { width: 100%; height: 100%; object-fit: cover; }
+.vx-capa.sem { background: var(--bg); font-size: 12px; cursor: default; }
+a.vx-capa.sem { cursor: pointer; }
+.vx-play { position: absolute; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); color: #fff; font-size: 16px; }
+.bibex-video { max-width: 420px; margin-bottom: 10px; }
