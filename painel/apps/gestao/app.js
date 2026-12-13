@@ -730,7 +730,8 @@ let filtroAlunos = "todos";
 let buscaAlunos = "";
 let alunosDados = [];
 let alunosUI = null;
-const GRUPOS = ["Corrida", "Corrida e Força", "Força"];
+// grupos do TrainingPeaks (dez/2026)
+const GRUPOS = ["Corrida", "Corrida e Força", "Força", "AS Endurance Lab", "Millenium", "Manakai Run"];
 
 async function renderAlunos() {
   const p = comecar(), view = p.view;
@@ -866,7 +867,7 @@ async function formAluno(aluno = null) {
       <div class="field"><label>Grupo</label>
         <select name="grupo">
           <option value="">Sem grupo</option>
-          ${["Corrida", "Corrida e Força", "Força"].map(g => `<option value="${g}" ${a.grupo === g ? "selected" : ""}>${g}</option>`).join("")}
+          ${[...GRUPOS, ...(a.grupo && !GRUPOS.includes(a.grupo) ? [a.grupo] : [])].map(g => `<option value="${esc(g)}" ${a.grupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}
         </select></div>
 
       <div id="camposAvulsa" class="${modo === "personal_avulsa" ? "" : "hidden"}">
