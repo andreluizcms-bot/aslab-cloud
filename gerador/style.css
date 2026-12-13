@@ -375,8 +375,19 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .grafico rect.alta { fill: var(--coral); }
 .grafico rect.baixa { fill: var(--teal); opacity: .6; }
 .grafico.gforca { display: grid; place-items: center; font-size: 16px; }
-.card-acoes { margin-top: auto; display: flex; gap: 4px; }
-.trocar { font-size: 11px; padding: 4px 8px; flex: 1 1 auto; justify-content: center; }
+.card-acoes { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.trocar { font-size: 11px; padding: 4px 8px; flex: 1 1 0; min-width: 0; justify-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ver-videos { font-size: 11px; padding: 4px 8px; flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; }
+.card-acoes:has(.ver-videos) .trocar { flex-basis: 100%; }
+/* cartão estreito (calendário): botões sem ícone e com menos folga, para tudo caber dentro do cartão */
+.treino { container-type: inline-size; }
+@container (max-width: 96px) {
+  .card-acoes .trocar svg { display: none; }
+  .card-acoes .trocar, .card-acoes .ver-videos, .card-acoes .excluir { padding: 4px 2px; font-size: 10.5px; }
+  .card-acoes .ver-videos .rot { display: none; }
+  .card-acoes .trocar { font-size: 10px; letter-spacing: -.01em; }
+  .card-acoes .excluir { min-width: 20px; }
+}
 .excluir { font-size: 14px; line-height: 1; padding: 3px 8px; flex: 0 0 auto; color: var(--txt3); }
 .excluir:hover, .excluir:focus-visible { color: var(--coral2, #ff8a6e); border-color: var(--coral, #ee6c4d); }
 .sem-cab .teto { font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; color: var(--txt2); padding: 2px 8px; border: 1px solid var(--linha2); border-radius: 999px; }
@@ -423,6 +434,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .ed-ex label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--txt2); }
 .ed-ex .ex-nome { flex: 1 1 240px; min-height: 32px; padding: 6px 10px; text-align: left; font: 600 12.5px var(--fonte); color: var(--txt); background: var(--card2); border: 1px solid var(--linha); border-radius: var(--raio-s); cursor: pointer; }
 .ed-ex .ex-nome:hover { border-color: var(--coral); color: var(--coral2); }
+.ed-ex .ex-video { flex: 0 0 auto; min-width: 32px; min-height: 32px; color: var(--teal2); }
 .treino .exs .ex-card { cursor: pointer; }
 .treino .exs .ex-card:hover { color: var(--coral2); }
 /* biblioteca do TrainingPeaks espelhada */

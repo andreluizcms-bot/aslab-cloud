@@ -2200,7 +2200,7 @@ function pintarPrevia() {
           <b>${s.titulo}${s.fixado ? ' <span class="tag-edit">definido</span>' : ""}${s.editado ? ' <span class="tag-edit">editado</span>' : s.ajustado ? ' <span class="tag-edit">ajustado</span>' : ""}${s.movido ? ' <span class="tag-edit">movido</span>' : ""}${s.teste ? ' <span class="tag-edit teste">teste</span>' : ""}</b>
           ${s.nota ? `<div class="nota-prev" title="${s.nota.replace(/"/g, "&quot;")}"><svg><use href="#ic-nota"/></svg> ${s.nota.length > 46 ? s.nota.slice(0, 46) + "…" : s.nota}</div>` : ""}
           ${s.forca ? corpo : `<div class="num">${s.bike ? "" : s.km + " km · "}${s.minutos} min${s.tss ? ` · TSS ${s.tss}` : ""}${lim}</div>${svg(s.desenho)}`}
-          <div class="card-acoes">${s.forca ? `<button class="ghost ver-videos" data-i="${i}" title="Fotos e vídeos dos exercícios">▶ vídeos</button>` : ""}<button class="ghost trocar" data-i="${i}" title="${s.forca ? "Editar os exercícios deste dia" : "Trocar ou editar este treino"}"><svg><use href="#ic-editar"/></svg>${s.forca ? "exercícios" : "editar"}</button><button class="ghost excluir" data-i="${i}" title="Excluir este treino da prévia" aria-label="Excluir este treino">×</button></div>
+          <div class="card-acoes"><button class="ghost trocar" data-i="${i}" title="${s.forca ? "Editar os exercícios deste dia" : "Trocar ou editar este treino"}"><svg><use href="#ic-editar"/></svg><span class="rot">${s.forca ? "exercícios" : "editar"}</span></button>${s.forca ? `<button class="ghost ver-videos" data-i="${i}" title="Vídeos dos exercícios" aria-label="Vídeos dos exercícios">▶<span class="rot"> vídeos</span></button>` : ""}<button class="ghost excluir" data-i="${i}" title="Excluir este treino da prévia" aria-label="Excluir este treino">×</button></div>
         </div>`;
         }).join("");
         const dataDia = porDia[d][0][0].data;
@@ -2566,6 +2566,11 @@ async function abrirVideos(sessao) {
   const blocos = (sessao.forca && (sessao.forca.blocos || sessao.forca.lista)) || [];
   const series = {};
   ((sessao.forca && sessao.forca.lista) || []).forEach((b) => b.exercicios.forEach((x) => { series[x.nome] = x.series; }));
+  blocos.forEach((b) => (b.exercicios || []).forEach((x) => {   // vindo do editor: séries em lista
+    if (series[x.nome] || !Array.isArray(x.series) || !x.series.length) return;
+    const un = unidadeDoEx(x), v = valoresDoEx(x, un);
+    series[x.nome] = `${x.series.length}x${v ? ` ${v}${un === "Duration" ? " s" : un === "DistanceMeters" ? " m" : ""}` : ""}`;
+  }));
   const exs = blocos.flatMap((b) => (b.exercicios || []).map((x) =>
     ({ id: x.id, nome: x.nome, bloco: b.titulo || b.bloco || b.tipo || "" })));
   const f = document.createElement("div");
@@ -2716,6 +2721,7 @@ function exerciciosHtml(blocos) {
       ${b.exercicios.map((e, ei) => { const un = unidadeDoEx(e); return `
       <div class="ed-ex" data-e="${ei}">
         <button type="button" class="ex-nome" title="Abrir a biblioteca do TrainingPeaks">${html(e.nome) || "Escolher na biblioteca"}</button>
+        ${e.nome ? `<button type="button" class="ghost mini ex-video" title="Vídeo de ${attr(e.nome)}" aria-label="Vídeo de ${attr(e.nome)}">▶</button>` : ""}
         <label>séries <input class="ex-series" type="number" min="1" max="20" step="1" value="${e.series.length}"></label>
         <input class="ex-valor" value="${attr(valoresDoEx(e, un))}" placeholder="8 ou 12,10,8" aria-label="Repetições ou tempo">
         <select class="ex-unidade" aria-label="Unidade">${UNIDADES_EX.map(([v, t]) =>
@@ -2778,8 +2784,19 @@ function montarEditorExercicios(ed, s, i) {
   pintar();
   carregarBibEx().catch((e) => console.warn("biblioteca de exercícios:", e));
   const mover = (arr, k, d) => { const j = k + d; if (j >= 0 && j < arr.length) [arr[k], arr[j]] = [arr[j], arr[k]]; };
+  // vídeos: usa o que está nos campos agora, com as trocas ainda não aplicadas
+  const verVideos = (lista) => abrirVideos({ titulo: ed.querySelector("#ed-nome-ex").value || s.titulo,
+    forca: { blocos: lista } });
+  ed.querySelector(".ed-videos-exs").onclick = () => { blocos = lerExercicios(cont, blocos); verVideos(blocos); };
   cont.onclick = (ev) => {
     const t = ev.target;
+    const vx = t.closest(".ex-video");
+    if (vx) {
+      blocos = lerExercicios(cont, blocos);
+      const b = blocos[+vx.closest(".ed-ex-bloco").dataset.b];
+      const e = b.exercicios[+vx.closest(".ed-ex").dataset.e];
+      return verVideos([{ titulo: b.titulo, exercicios: [e] }]);
+    }
     const acao = ["ex-nome", "ex-del", "ex-add", "ex-mover", "bl-del", "bl-mover"].find((c) => t.classList.contains(c));
     if (!acao && t.id !== "ed-add-bloco-ex") return;
     ev.preventDefault();
@@ -2997,6 +3014,7 @@ $("#lista-treinos").onclick = (e) => {
       <div id="ed-exercicios"></div>
       <div class="editor-acoes">
         <button class="primario ed-aplicar-exs">Aplicar neste dia</button>
+        <button class="ghost ed-videos-exs" title="Vídeos de todos os exercícios deste treino">▶ vídeos do treino</button>
         <button class="ghost ed-cancelar">Cancelar</button>
       </div>
     </div>` : ""}
