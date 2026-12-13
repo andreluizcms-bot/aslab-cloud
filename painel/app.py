@@ -2226,12 +2226,12 @@ def hrv_fmt(v):
     """Valor como o TP mostra: inteiro sem decimal, senão 1 casa."""
     return f"{v:.0f}" if abs(v-round(v))<1e-9 else f"{v:.1f}"
 
-def hrv_chart_svg(r, hoje):
+def hrv_chart_svg(r, hoje, unidade="ms"):
     """Linha dos últimos 30 dias: cada ponto é o valor medido no TP (tooltip com data e valor),
     baseline e limiar tracejados com o valor na ponta."""
     W,H=320,84; padl,padr,padt,padb=6,34,10,10
     vals=[v for v in r["v30"] if v is not None]
-    lo=min(vals+[r["limiar"]]); hi=max(vals+[r["base"]])
+    lo=min(vals+[r["limiar"], r["base"]]); hi=max(vals+[r["limiar"], r["base"]])
     if hi-lo<4: hi+=2; lo-=2
     span=hi-lo or 1
     def X(i): return padl+i*(W-padl-padr)/29
@@ -2243,7 +2243,7 @@ def hrv_chart_svg(r, hoje):
         if v is None: prev=None; continue
         x,y=X(i),Y(v)
         path+=("L" if prev is not None else " M")+f"{x:.1f},{y:.1f}"; prev=v
-        lab=f'{dias[i].strftime("%d/%m")} · {hrv_fmt(v)} ms'
+        lab=f'{dias[i].strftime("%d/%m")} · {hrv_fmt(v) if unidade=="ms" else f"{v:.0f}"} {unidade}'
         tw=len(lab)*5.4+8; tx=min(max(x, tw/2+1), W-tw/2-1)
         rect_y=y-21 if y>24 else y+8
         pts+=(f'<g class="pt"><circle cx="{x:.1f}" cy="{y:.1f}" r="2.6" fill="{cor[s_]}"/>'
@@ -2295,71 +2295,168 @@ def hrv_card(nome, aid, r, grupo=""):
             f'<div class="lg">Prontidão · últimos 14 dias</div><div class="pr">{pr}</div>'
             f'<div class="msg">{msg}</div>{auxh}</div>')
 
+@st.cache_data(show_spinner=False, ttl=600)
+def hrv_ultimos(day_iso):
+    """{atleta_id: (data, valor)} do último HRV gravado, em qualquer data (o banco guarda até 1 ano)."""
+    import db as _db
+    con=_db.get_conn(); _db.init_db(con)
+    rows=con.execute("""SELECT m.atleta_id, m.date, m.hrv FROM metricas_diarias m
+                        JOIN (SELECT atleta_id, MAX(date) d FROM metricas_diarias WHERE hrv IS NOT NULL GROUP BY atleta_id) u
+                          ON u.atleta_id=m.atleta_id AND u.d=m.date""").fetchall()
+    con.close()
+    return {str(a):(dt.date.fromisoformat(d[:10]), float(v)) for a,d,v in rows}
+
+def fc_resumo(g, hoje):
+    """Mesmo raciocínio do HRV, invertido, para a FC de repouso (subir é o sinal ruim).
+    Limite = baseline + 1 desvio-padrão. None se não houver FC nos últimos 14 dias ou menos de 5 dias."""
+    h=g.dropna(subset=["fc_rep"]).copy()
+    if len(h)<5: return None
+    h["d"]=pd.to_datetime(h["date"]).dt.date
+    if (hoje-h["d"].max()).days>14: return None
+    jan=h[h["d"]>=hoje-dt.timedelta(days=30)]
+    src=jan if len(jan)>=7 else h
+    base=float(src["fc_rep"].mean()); sd=float(src["fc_rep"].std(ddof=0)) if len(src)>2 else 0.0
+    limite=base+sd
+    por_dia={r.d:float(r.fc_rep) for r in h.itertuples()}
+    dias30=[hoje-dt.timedelta(days=i) for i in range(29,-1,-1)]
+    def status(v):
+        if v is None: return None
+        return "verm" if v>limite else ("amar" if v>base else "verd")
+    v30=[por_dia.get(d) for d in dias30]; s30=[status(v) for v in v30]
+    acima30=sum(1 for x in s30 if x=="verm"); acima7=sum(1 for x in s30[-7:] if x=="verm")
+    v7=[v for v in v30[-7:] if v is not None]; m7=sum(v7)/len(v7) if v7 else None
+    alerta=(acima7>=2) or (m7 is not None and m7>limite)
+    so7=g.dropna(subset=["sono_h"]).tail(7)["sono_h"].mean() if g["sono_h"].notna().any() else None
+    ult=h.iloc[-1]
+    return dict(dia=float(ult["fc_rep"]), data=ult["d"], base=base, sd=sd, limiar=limite, m7=m7,
+                v30=v30, s30=s30, s14=s30[-14:], acima30=acima30, acima7=acima7, alerta=alerta, so7=so7, n=len(h))
+
+def _hrv_topo(nome, aid, grupo, data, tag):
+    av=avatar_bytes(aid)
+    avh=(f'<img src="data:image/jpeg;base64,{base64.b64encode(av).decode()}">' if av
+         else f'<div class="mono">{initials(nome)}</div>')
+    if data:
+        ds=(dt.date.today()-data).days
+        upd=f'Última atualização: {data.strftime("%d/%m/%Y")}'+(f' · há {ds}d' if ds>1 else '')
+    else: upd='Sem métricas diárias no TP'
+    upd=(f'{_html.escape(grupo)} · ' if grupo else '')+upd
+    return f'<div class="top">{avh}<div><div class="nm">{_html.escape(nome)}</div><div class="upd">{upd}</div></div>{tag}</div>'
+
+def _ult_hrv_txt(u):
+    if not u: return "Nenhum HRV registrado no TrainingPeaks no último ano."
+    return f'Último HRV no TrainingPeaks: <b>{hrv_fmt(u[1])} ms</b> em {u[0].strftime("%d/%m/%Y")}.'
+
+def fc_card(nome, aid, f, grupo, ult_hrv):
+    cor={"verm":HRV_VERM,"amar":HRV_AMAR,"verd":HRV_VERD,None:P["grid"]}
+    _d14=[dt.date.today()-dt.timedelta(days=i) for i in range(13,-1,-1)]
+    pr="".join(f'<i style="background:{cor[x]}" title="{d.strftime("%d/%m")} · {f"{v:.0f} bpm" if v is not None else "sem medição"}"></i>'
+               for d,x,v in zip(_d14, f["s14"], f["v30"][-14:]))
+    tag='<span class="tag alerta">Alerta FC</span>' if f["alerta"] else '<span class="tag">Sem HRV</span>'
+    n=f["acima30"]
+    if n==0: msg="FC de repouso <b>sem nenhum dia</b> acima do limite nos últimos 30 dias."
+    elif f["alerta"]: msg=f"FC de repouso <b>{n} de 30</b> dias acima do limite, <b>{f['acima7']}</b> na última semana. Conferir carga, sono e sinais de fadiga."
+    else: msg=f"FC de repouso <b>{n} de 30</b> dias acima do limite nos últimos 30 dias."
+    cd=cor[f["s30"][-1]] if f["v30"][-1] is not None else P["mut"]
+    so=f'{f["so7"]:.1f}<span style="font-size:.8rem"> h</span>' if f["so7"] is not None else "–"
+    return (f'<div class="hrvc{" alerta" if f["alerta"] else ""}">'
+            f'{_hrv_topo(nome, aid, grupo, f["data"], tag)}'
+            f'<div class="kp"><div><b style="color:{cd}">{f["dia"]:.0f}<span style="font-size:.8rem"> bpm</span></b><small>FC rep. · {f["data"].strftime("%d/%m")}</small></div>'
+            f'<div><b>{f["limiar"]:.1f}</b><small>Limite</small></div>'
+            f'<div><b>{f["base"]:.1f}</b><small>Baseline</small></div>'
+            f'<div><b>{so}</b><small>Sono 7d</small></div></div>'
+            f'<div class="lg">FC de repouso · últimos 30 dias · vermelho acima do limite · amarelo acima do baseline · verde dentro do baseline</div>'
+            f'{hrv_chart_svg(f, dt.date.today(), "bpm")}'
+            f'<div class="lg">Prontidão pela FC de repouso · últimos 14 dias</div><div class="pr">{pr}</div>'
+            f'<div class="msg">{msg}</div><div class="aux">O relógio não mandou HRV nas últimas 2 semanas. {_ult_hrv_txt(ult_hrv)}</div></div>')
+
+def sem_card(nome, aid, g, grupo, ult_hrv):
+    """Atleta do grupo sem HRV nem FC de repouso recentes: mostra o que existe."""
+    datas=[]
+    if g is not None and not g.empty:
+        for col in ("hrv","fc_rep","sono_h"):
+            x=g.dropna(subset=[col])
+            if not x.empty: datas.append(dt.date.fromisoformat(str(x["date"].max())[:10]))
+    data=max(datas) if datas else None
+    tag='<span class="tag">Sem dados</span>'
+    partes=[]
+    if g is not None and not g.empty:
+        so=g.dropna(subset=["sono_h"])
+        if not so.empty: partes.append(f'sono em {len(so)} dia(s) dos últimos 60, média {so["sono_h"].mean():.1f} h')
+        fc=g.dropna(subset=["fc_rep"])
+        if not fc.empty: partes.append(f'FC de repouso em {len(fc)} dia(s) dos últimos 60, a última em {dt.date.fromisoformat(str(fc["date"].max())[:10]).strftime("%d/%m")}')
+    if partes: msg="Sem HRV nem FC de repouso recentes. No TP há "+"; ".join(partes)+"."
+    else: msg="Nenhuma métrica diária no TrainingPeaks nos últimos 60 dias. O relógio ou anel não sincroniza HRV, FC de repouso nem sono."
+    return (f'<div class="hrvc">{_hrv_topo(nome, aid, grupo, data, tag)}'
+            f'<div class="msg">{msg}</div><div class="aux">{_ult_hrv_txt(ult_hrv)}</div></div>')
+
 def page_hrv(month):
-    hero("HRV da Equipe", "Variabilidade da frequência cardíaca dos atletas de todos os grupos do TrainingPeaks", "Recuperação")
+    hero("HRV da Equipe", "Recuperação de todos os atletas dos grupos do TrainingPeaks: HRV quando o relógio manda, FC de repouso quando não manda", "Recuperação")
     hoje=dt.date.today()
     b=st.columns([1.6,4.4], vertical_alignment="center")
     if b[0].button("Atualizar HRV de hoje", key="hrv_refresh"):
         rc=_run_stream([PYBIN,"refresh_metrics.py","--days","10"], st.empty())
         if rc==0:
-            hrv_equipe.clear(); metricas_serie.clear()
+            hrv_equipe.clear(); hrv_ultimos.clear(); metricas_serie.clear()
             st.success("Métricas dos últimos 10 dias atualizadas, incluindo hoje."); st.rerun()
         else: st.error("A atualização falhou — veja o log acima.")
     b[1].caption("Puxa HRV, FC de repouso e sono dos últimos 10 dias dos atletas de todos os grupos direto do TrainingPeaks (≈1 min). "
-                 "A coleta automática das 14h também atualiza.")
+                 "A coleta automática diária também atualiza.")
     df=hrv_equipe(hoje.isoformat())
-    if df.empty or df["hrv"].notna().sum()==0:
-        st.info("Nenhuma métrica de HRV no banco ainda — rode **Atualizar todos** na Visão da Equipe."); return
+    ult=hrv_ultimos(hoje.isoformat())
     grupos=hrv_grupos()
-    if grupos: df=df[df["aid"].astype(str).isin(grupos)]
-    res=[]; antigos=[]; vistos=set()
-    for (aid,nome),g in df.groupby(["aid","nome"], sort=False):
-        aid=str(aid); vistos.add(aid)
-        nome=nome or (grupos.get(aid) or (aid,))[0]
-        gr=(grupos.get(aid) or ("",""))[1]
-        r=hrv_resumo(g, hoje)
-        if r is None:
-            antigos.append((nome, gr, int(g["hrv"].notna().sum()), int(g["fc_rep"].notna().sum()), int(g["sono_h"].notna().sum())))
-            continue
-        if (hoje-r["data"]).days>14:
-            antigos.append((nome, gr, r["n"], int(g["fc_rep"].notna().sum()), int(g["sono_h"].notna().sum()))); continue
-        res.append((nome, aid, r, gr))
+    if not grupos:  # sem a lista dos grupos: todo mundo que tem métrica no banco
+        grupos={str(a):(n or str(a),"") for a,n in df[["aid","nome"]].drop_duplicates().itertuples(index=False)}
+    grupos={a:v for a,v in grupos.items() if _sem_acento(v[0])!="teste teste"}
+    por_aid={str(a):g for a,g in df.groupby(df["aid"].astype(str))}
+    itens=[]
     for aid,(nome,gr) in grupos.items():
-        if aid not in vistos: antigos.append((nome, gr, 0, 0, 0))
-    n_alerta=sum(1 for _,_,r,_ in res if r["alerta"])
-    n_hoje=sum(1 for _,_,r,_ in res if (hoje-r["data"]).days<=1)
-    cv_med=(sum(r["cv"] for _,_,r,_ in res)/len(res)) if res else 0
-    c=st.columns(4)
-    c[0].metric("Atletas monitorados", len(res))
-    c[1].metric("Atualizados nas últimas 24h", n_hoje)
-    c[2].metric("Em alerta", n_alerta)
-    c[3].metric("CV médio do HRV", f"{cv_med:.1f}%")
-    f=st.columns([2.2,1.6,1.2], vertical_alignment="bottom")
+        nome=" ".join(str(nome).split())
+        g=por_aid.get(aid)
+        r=hrv_resumo(g, hoje) if g is not None else None
+        if r is not None and (hoje-r["data"]).days<=14:
+            itens.append(dict(nome=nome, aid=aid, gr=gr, kind="hrv", r=r, alerta=r["alerta"], data=r["data"], abaixo=(r["abaixo30"], r["abaixo7"])))
+            continue
+        f=fc_resumo(g, hoje) if g is not None else None
+        if f is not None:
+            itens.append(dict(nome=nome, aid=aid, gr=gr, kind="fc", r=f, alerta=f["alerta"], data=f["data"], abaixo=(f["acima30"], f["acima7"])))
+        else:
+            itens.append(dict(nome=nome, aid=aid, gr=gr, kind="sem", r=None, alerta=False, data=None, abaixo=(-1,-1), g=g))
+    com_hrv=[x for x in itens if x["kind"]=="hrv"]; so_fc=[x for x in itens if x["kind"]=="fc"]
+    n_hoje=sum(1 for x in com_hrv if (hoje-x["data"]).days<=1)
+    cv_med=(sum(x["r"]["cv"] for x in com_hrv)/len(com_hrv)) if com_hrv else 0
+    c=st.columns(5)
+    c[0].metric("Atletas nos grupos", len(itens))
+    c[1].metric("Com HRV", len(com_hrv), help=f"{n_hoje} com medição nas últimas 24h")
+    c[2].metric("Só FC de repouso", len(so_fc))
+    c[3].metric("Em alerta", sum(1 for x in itens if x["alerta"]))
+    c[4].metric("CV médio do HRV", f"{cv_med:.1f}%")
+    f_=st.columns([2.2,1.4,1.4,1], vertical_alignment="bottom")
     TODOS="Todos os atletas"
-    nomes=sorted({x[0] for x in res}, key=lambda n: _sem_acento(n))
-    busca=f[0].selectbox("Buscar atleta", [TODOS]+nomes, key="hrv_busca_sel",
-                         help="Abra a lista e escolha o atleta. Dá para digitar o começo do nome para achar mais rápido.")
-    ordem=f[1].selectbox("Ordenar por", ["Nome","Alerta primeiro","Dias abaixo do limiar","Última atualização"], key="hrv_ordem")
-    so_alerta=f[2].checkbox("Só em alerta", key="hrv_so_alerta")
-    itens=[x for x in res if (busca==TODOS or x[0]==busca) and (not so_alerta or x[2]["alerta"])]
-    nk=lambda x: _sem_acento(x[0])
-    if ordem=="Nome": itens.sort(key=nk)
-    elif ordem=="Dias abaixo do limiar": itens.sort(key=lambda x: (-x[2]["abaixo30"], -x[2]["abaixo7"], nk(x)))
-    elif ordem=="Última atualização": itens.sort(key=lambda x: (-x[2]["data"].toordinal(), nk(x)))
-    else: itens.sort(key=lambda x: (not x[2]["alerta"], -x[2]["abaixo7"], -x[2]["abaixo30"], nk(x)))
-    if not itens:
+    nomes=sorted({x["nome"] for x in itens}, key=_sem_acento)
+    busca=f_[0].selectbox("Buscar atleta", [TODOS]+nomes, key="hrv_busca_sel",
+                          help="Abra a lista e escolha o atleta. Dá para digitar o começo do nome para achar mais rápido.")
+    mostrar=f_[1].selectbox("Mostrar", ["Todos","Com HRV","Só FC de repouso","Sem dados"], key="hrv_mostrar")
+    ordem=f_[2].selectbox("Ordenar por", ["Nome","Alerta primeiro","Dias fora do normal","Última atualização"], key="hrv_ordem")
+    so_alerta=f_[3].checkbox("Só em alerta", key="hrv_so_alerta")
+    kmap={"Com HRV":"hrv","Só FC de repouso":"fc","Sem dados":"sem"}
+    vis=[x for x in itens if (busca==TODOS or x["nome"]==busca) and (mostrar=="Todos" or x["kind"]==kmap[mostrar])
+         and (not so_alerta or x["alerta"])]
+    nk=lambda x: _sem_acento(x["nome"])
+    if ordem=="Nome": vis.sort(key=nk)
+    elif ordem=="Dias fora do normal": vis.sort(key=lambda x: (-x["abaixo"][0], -x["abaixo"][1], nk(x)))
+    elif ordem=="Última atualização": vis.sort(key=lambda x: (-(x["data"].toordinal() if x["data"] else 0), nk(x)))
+    else: vis.sort(key=lambda x: (not x["alerta"], -x["abaixo"][1], -x["abaixo"][0], nk(x)))
+    if not vis:
         st.caption("Nenhum atleta bate com esse filtro."); return
-    st.markdown('<div class="hrvg">'+"".join(hrv_card(n,a,r,gr) for n,a,r,gr in itens)+'</div>', unsafe_allow_html=True)
-    st.caption("Baseline = média dos últimos 30 dias · limiar = baseline − 1 desvio-padrão · CV = desvio/baseline. "
+    def card(x):
+        if x["kind"]=="hrv": return hrv_card(x["nome"], x["aid"], x["r"], x["gr"])
+        if x["kind"]=="fc": return fc_card(x["nome"], x["aid"], x["r"], x["gr"], ult.get(x["aid"]))
+        return sem_card(x["nome"], x["aid"], x.get("g"), x["gr"], ult.get(x["aid"]))
+    st.markdown('<div class="hrvg">'+"".join(card(x) for x in vis)+'</div>', unsafe_allow_html=True)
+    st.caption("HRV: baseline = média dos últimos 30 dias · limiar = baseline − 1 desvio-padrão · CV = desvio/baseline. "
                "Alerta = 2+ dias abaixo do limiar na última semana ou média 7d abaixo do limiar. "
-               "Dados vêm das métricas diárias do TrainingPeaks (relógio/anel do atleta) na coleta das 14h.")
-    if antigos:
-        with st.expander(f"Sem HRV recente · {len(antigos)} atleta(s)"):
-            st.caption("Atletas dos grupos que não mandaram HRV ao TrainingPeaks nas últimas 2 semanas, ou com menos de 5 dias nos últimos 60. "
-                       "Quem tem zero em tudo não tem relógio ou anel sincronizando métricas diárias com o TP.")
-            html_table(pd.DataFrame([{"Atleta":n,"Grupo":gr,"Dias com HRV (60d)":k,"Dias com FC repouso":fc,"Dias com sono":so}
-                                     for n,gr,k,fc,so in sorted(antigos, key=lambda x:_sem_acento(x[0]))]),
-                       num={"Dias com HRV (60d)","Dias com FC repouso","Dias com sono"})
+               "Quem não manda HRV é acompanhado pela FC de repouso, com a lógica invertida: limite = baseline + 1 desvio-padrão e alerta quando ela sobe. "
+               "Dados das métricas diárias do TrainingPeaks (relógio ou anel do atleta).")
 
 
 def page_revisao(month):
