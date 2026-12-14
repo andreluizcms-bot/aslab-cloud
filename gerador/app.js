@@ -17,7 +17,7 @@ const TIPOS = [
   ["longo_alternado", "Longo alternado"],
   ["longo_surges", "Longo c/ surges"],
   ["progressivo", "Progressivo"],
-  ["rodagem", "Rodagem (varia strides)"],
+  ["rodagem", "Rodagem (varia strides e surges)"],
   ["rodagem_strides", "Rodagem c/ strides"],
   ["rodagem_leve", "Rodagem sem strides"],
   ["rodagem_surges", "Rodagem c/ surges"],
