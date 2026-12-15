@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""AS Endurance LAB · Cloud — o painel do Mac rodando na nuvem.
+"""AW Endurance LAB · Cloud — o painel do Mac rodando na nuvem.
 
 O painel (pasta painel/) é o mesmo do Mac. Os dados chegam pelo Supabase
 (pacote que o Mac publica a cada sincronização); o que precisa do TrainingPeaks
@@ -26,7 +26,7 @@ if _sec("GERADOR_DB_URL"): os.environ["GERADOR_DB_URL"] = _sec("GERADOR_DB_URL")
 os.environ["ASLAB_NUVEM"] = "1"
 os.environ.setdefault("TP_MCP_SRC", os.path.join(AQUI, "_sem_tp"))
 
-st.set_page_config(page_title="AS Endurance LAB", page_icon=os.path.join(PAINEL, "assets", "png", "icon.png"),
+st.set_page_config(page_title="AW Endurance LAB", page_icon=os.path.join(PAINEL, "assets", "png", "icon.png"),
                    layout="wide", initial_sidebar_state="auto")
 
 def _icone_aba(pasta_png):
@@ -89,7 +89,7 @@ def _gate():
       /* quem já tem o cookie entra direto: o campo espera o componente responder (os 6 s são se ele nunca responder) */
       [data-testid="stForm"]{ESPERA}
       @keyframes lab-ap{from{opacity:0}to{opacity:1}}
-    </style><div class="gate"><b>AS</b> ENDURANCE <span>LAB</span></div>""".replace(
+    </style><div class="gate"><b>AW</b> ENDURANCE <span>LAB</span></div>""".replace(
         "ESPERA", "animation:lab-ap .15s 6s both" if lido is None else ""), unsafe_allow_html=True)
     c = tela.columns([1, 1.2, 1])[1]
     with c:

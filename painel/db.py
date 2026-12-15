@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Base de dados do AS Endurance LAB (SQLite).
+"""Base de dados do AW Endurance LAB (SQLite).
 
 Arquivo único em data/aslab.db. A coleta grava aqui além dos JSONs
 (gravação dupla durante a transição). Esquema pensado para migrar

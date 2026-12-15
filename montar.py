@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""AS Endurance LAB · Cloud — visualizador na nuvem (lê o Supabase).
+"""AW Endurance LAB · Cloud — visualizador na nuvem (lê o Supabase).
 
 Deploy: Streamlit Community Cloud. Secrets necessários (Settings → Secrets):
   DB_URL = "postgresql://postgres:...@db.xxxx.supabase.co:5432/postgres"
@@ -180,9 +180,9 @@ def html_table(df, num=()):
     st.markdown(f'<div class="tblwrap"><table class="tbl"><thead><tr>{head}</tr></thead>'
                 f'<tbody>{rows}</tbody></table></div>', unsafe_allow_html=True)
 
-LOGO=('<svg viewBox="0 0 250 60" width="180" xmlns="http://www.w3.org/2000/svg" '
+LOGO=('<svg viewBox="-19.41 0 269.41 60" width="180" xmlns="http://www.w3.org/2000/svg" '
       'font-family="Avenir Next,Helvetica,Arial,sans-serif">'
-      '<text x="0" y="45" font-size="39" font-weight="800" fill="#eaf3f4" letter-spacing="-2">AS</text>'
+      '<path d="M-7.527000000000006 17.388H2.3399999999999928L13.103999999999996 45.0H3.002999999999993L1.5599999999999952 40.944H-7.215000000000005L-8.580000000000005 45.0H-18.408000000000005ZM-2.7300000000000058 27.021 -4.992000000000006 33.846000000000004H-0.507000000000005Z M26.898999999999994 45.0H17.538999999999994L10.011999999999993 17.388H19.839999999999993L22.803999999999995 32.91H22.959999999999994L26.157999999999994 17.388H35.86899999999999L39.33999999999999 32.91H39.495999999999995L42.498999999999995 17.388H52.01499999999999L44.331999999999994 45.0H34.971999999999994L31.071999999999992 29.4H30.915999999999993Z" fill="#eaf3f4"/>'
       '<rect x="64" y="12" width="3.4" height="39" rx="1.7" fill="#ee6c4d"/>'
       '<text x="80" y="31" font-size="12.5" font-weight="700" fill="#eaf3f4" letter-spacing="4">ENDURANCE</text>'
       '<text x="80" y="49" font-size="12.5" font-weight="800" fill="#d98a1f" letter-spacing="4">LAB</text></svg>')
@@ -219,9 +219,9 @@ def _instala_pwa():
     meta('apple-mobile-web-app-capable', 'yes');
     meta('mobile-web-app-capable', 'yes');
     meta('apple-mobile-web-app-status-bar-style', 'black-translucent');
-    meta('apple-mobile-web-app-title', 'AS Endurance LAB');
+    meta('apple-mobile-web-app-title', 'AW Endurance LAB');
     meta('theme-color', '#0a2026');
-    d.title = 'AS Endurance LAB';
+    d.title = 'AW Endurance LAB';
     // guarda o evento de instalação (Android/desktop) p/ o botão "Instalar"
     W.addEventListener('beforeinstallprompt', function(e) {{
       e.preventDefault(); W.__aslabInstall = e;
@@ -1483,5 +1483,5 @@ _cc.html('''<div style="text-align:right;font-family:Avenir Next,system-ui;paddi
 
 st.markdown('<div style="margin-top:2.5rem;padding-top:14px;border-top:1px solid #232A33;'
             'color:#78848F;font-size:.76rem;display:flex;justify-content:space-between">'
-            '<span><b style="color:#F2F5F7">AS</b> ENDURANCE <span style="color:#d98a1f">LAB</span> · Cloud</span>'
+            '<span><b style="color:#F2F5F7">AW</b> ENDURANCE <span style="color:#d98a1f">LAB</span> · Cloud</span>'
             '<span>montar treino e coleta rodam no Mac · a nuvem comanda</span></div>', unsafe_allow_html=True)

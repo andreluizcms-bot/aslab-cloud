@@ -577,7 +577,7 @@ function pintarPerfil() {
   pintarChipsDias(dt.map((d) => d.dia));
   pintarChipsForca();
 
-  // forma vinda do banco do AS Endurance Lab (quando o atleta esta na coleta)
+  // forma vinda do banco do AW Endurance Lab (quando o atleta esta na coleta)
   const fit = DADOS.lab && DADOS.lab.fitness;
   $("#c-ctl").classList.toggle("oculto", !fit);
   $("#c-tsb").classList.toggle("oculto", !fit);

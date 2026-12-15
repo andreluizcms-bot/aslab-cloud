@@ -207,7 +207,7 @@
         y += 72;
       } else {
         p.ret(0, 0, p.W, 34, COR.petroleo);
-        p.texto(M, 22, "AS ENDURANCE LAB", { tam: 9, negrito: true, cor: COR.branco, espaco: 1.4 });
+        p.texto(M, 22, "AW ENDURANCE LAB", { tam: 9, negrito: true, cor: COR.branco, espaco: 1.4 });
         p.texto(D, 22, `Recebimentos de ${dmy(rel.inicio)} a ${dmy(rel.fim)}`, { tam: 9, cor: COR.claro, alinh: "dir" });
         y = 52;
       }
@@ -250,7 +250,7 @@
     // rodapé com numeração, só agora que se sabe o total de páginas
     for (let i = 0; i < p.n; i++) {
       p.ir(i).linha(M, p.H - 34, D, p.H - 34, COR.linha);
-      p.texto(M, p.H - 22, "AS Endurance Lab · Gestão de Alunos", { tam: 7.5, cor: COR.mut });
+      p.texto(M, p.H - 22, "AW Endurance Lab · Gestão de Alunos", { tam: 7.5, cor: COR.mut });
       p.texto(D, p.H - 22, `Página ${i + 1} de ${p.n}`, { tam: 7.5, cor: COR.mut, alinh: "dir" });
     }
     return p.salvar();

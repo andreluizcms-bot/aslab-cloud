@@ -21,7 +21,7 @@ import acessos
 if NUVEM: pm = nuvem.Remoto(pm)  # na nuvem essas funções rodam no Mac, pela fila
 
 _icon=os.path.join(BASE,"assets","png","icon.png")
-st.set_page_config(page_title="AS Endurance LAB", page_icon=(_icon if os.path.exists(_icon) else "🏃"), layout="wide", initial_sidebar_state="auto")
+st.set_page_config(page_title="AW Endurance LAB", page_icon=(_icon if os.path.exists(_icon) else "🏃"), layout="wide", initial_sidebar_state="auto")
 
 def _icone_aba(pasta_png):
     """Logo do Lab na aba do navegador. O page_icon do Streamlit vira arquivo de mídia da
@@ -323,11 +323,11 @@ def cor_aderencia(pct):
     return "#37b87f" if pct>=80 else ("#f2a541" if pct>=50 else "#cf4a5a")
 
 def logo_svg(pal, w=212):
-    """Wordmark AS Endurance LAB (adapta a cor ao tema)."""
+    """Wordmark AW Endurance LAB (adapta a cor ao tema)."""
     tx=pal["text"]
-    return (f'<svg viewBox="0 0 250 60" width="{w}" xmlns="http://www.w3.org/2000/svg" '
+    return (f'<svg viewBox="-19.41 0 269.41 60" width="{w}" xmlns="http://www.w3.org/2000/svg" '
             f'font-family="\'Avenir Next\',\'Helvetica Neue\',Arial,sans-serif">'
-            f'<text x="0" y="45" font-size="39" font-weight="800" fill="{tx}" letter-spacing="-2">AS</text>'
+            f'<path d="M-7.527000000000006 17.388H2.3399999999999928L13.103999999999996 45.0H3.002999999999993L1.5599999999999952 40.944H-7.215000000000005L-8.580000000000005 45.0H-18.408000000000005ZM-2.7300000000000058 27.021 -4.992000000000006 33.846000000000004H-0.507000000000005Z M26.898999999999994 45.0H17.538999999999994L10.011999999999993 17.388H19.839999999999993L22.803999999999995 32.91H22.959999999999994L26.157999999999994 17.388H35.86899999999999L39.33999999999999 32.91H39.495999999999995L42.498999999999995 17.388H52.01499999999999L44.331999999999994 45.0H34.971999999999994L31.071999999999992 29.4H30.915999999999993Z" fill="{tx}"/>'
             f'<rect x="64" y="12" width="3.4" height="39" rx="1.7" fill="#ee6c4d"/>'
             f'<text x="80" y="31" font-size="12.5" font-weight="700" fill="{tx}" letter-spacing="4">ENDURANCE</text>'
             f'<text x="80" y="49" font-size="12.5" font-weight="800" fill="#d98a1f" letter-spacing="4">LAB</text>'
@@ -763,7 +763,7 @@ _ip=_lan_ip()
 def site_footer():
     cel=''          # painel responde só neste Mac (127.0.0.1)
     st.markdown(f'''<div class="foot">
-      <div><b>AS</b> <span style="letter-spacing:2px">ENDURANCE</span> <span style="color:#d98a1f;letter-spacing:2px">LAB</span>
+      <div><b>AW</b> <span style="letter-spacing:2px">ENDURANCE</span> <span style="color:#d98a1f;letter-spacing:2px">LAB</span>
       &nbsp;·&nbsp; Performance & Endurance</div>
       <div>{cel}André Santos · dados do TrainingPeaks</div>
     </div>''', unsafe_allow_html=True)

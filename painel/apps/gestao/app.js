@@ -731,7 +731,7 @@ let buscaAlunos = "";
 let alunosDados = [];
 let alunosUI = null;
 // grupos do TrainingPeaks (dez/2026)
-const GRUPOS = ["Corrida", "Corrida e Força", "Força", "AS Endurance Lab", "Millenium", "Manakai Run"];
+const GRUPOS = ["Corrida", "Corrida e Força", "Força", "AW Endurance Lab", "Millenium", "Manakai Run"];
 
 async function renderAlunos() {
   const p = comecar(), view = p.view;
@@ -1682,7 +1682,7 @@ function pintarRelatorio() {
 // =====================================================================
 // LINK DE CADASTRO (o aluno preenche; chega aqui para vincular)
 // =====================================================================
-const LINK_CADASTRO = "https://asendurancelab-cadastro.netlify.app";
+const LINK_CADASTRO = "https://awendurancelab-cadastro.netlify.app";
 // Cada aluno tem o próprio link: o código dele vai no endereço e o que ele preencher
 // entra direto na ficha dele. Sem código o formulário não abre.
 const linkDe = (a) => `${LINK_CADASTRO}/?c=${a.cadastro_token}`;
@@ -1691,14 +1691,14 @@ const MSG_CONVITE = "Oi, {nome}! Estou atualizando o cadastro dos alunos. É só
 const MSGS_ANTIGAS = ["Oi, {nome}! Estou atualizando o cadastro dos alunos. É só preencher seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você escolhe o melhor dia do mês para o pagamento. Esse link é só seu, então não repasse para outra pessoa.", "Oi, {nome}! Estou atualizando o cadastro dos alunos. Preenche seus dados aqui, leva uns dois minutos, e já escolhe o melhor dia do mês para o pagamento: {link}\n\nEsse link é só seu, então não repasse para outra pessoa."];
 // Anamnese: mesmo código do aluno, outra página do mesmo site.
 const linkAnamnese = (a) => `${LINK_CADASTRO}/anamnese?c=${a.cadastro_token}`;
-const MSG_ANAMNESE = "Oi, {nome}! Seja bem-vindo(a) ao AS Endurance Lab. Antes de montar seus treinos, preciso que você responda a anamnese: são perguntas sobre sua rotina, saúde e objetivos, leva uns dez minutos. {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
+const MSG_ANAMNESE = "Oi, {nome}! Seja bem-vindo(a) ao AW Endurance Lab. Antes de montar seus treinos, preciso que você responda a anamnese: são perguntas sobre sua rotina, saúde e objetivos, leva uns dez minutos. {link}\n\nEsse link é só seu, então não repasse para outra pessoa.";
 const CONVITE = {
   cadastro: { link: linkDe, msg: MSG_CONVITE, chave: "msgConvite", titulo: "Links de cadastro" },
   anamnese: { link: linkAnamnese, msg: MSG_ANAMNESE, chave: "msgAnamnese", titulo: "Links de anamnese" },
 };
 // Aluno que ainda não está no app: link de uso único (30 dias). O cadastro dele chega
 // na caixa "Cadastros para conferir", já com "Aluno novo" escolhido.
-const MSG_NOVO = "Oi{nome}! Seja bem-vindo(a) ao AS Endurance Lab. Para eu fazer o seu cadastro, preencha seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você já escolhe o dia do pagamento da mensalidade. Esse link é só seu, então não repasse para outra pessoa.";
+const MSG_NOVO = "Oi{nome}! Seja bem-vindo(a) ao AW Endurance Lab. Para eu fazer o seu cadastro, preencha seus dados neste link, leva uns dois minutos: {link}\n\nNo próprio cadastro você já escolhe o dia do pagamento da mensalidade. Esse link é só seu, então não repasse para outra pessoa.";
 function linkAlunoNovo() {
   const corpo = el(`<div>
       <p class="hint" style="margin-top:0">Cada link serve para uma pessoa e vale uma vez, por 30 dias. O que ela preencher aparece em "Cadastros para conferir", e você cria o aluno a partir dali.</p>

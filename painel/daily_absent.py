@@ -88,7 +88,7 @@ def main():
         n = len(rep["faltas"])
         msg = (f"{n} aluno(s) não treinaram ontem" if n else "Ninguém faltou ontem 🎉")
         subprocess.run(["osascript", "-e",
-                        f'display notification "{msg} — veja no painel" with title "AS Endurance LAB"'],
+                        f'display notification "{msg} — veja no painel" with title "AW Endurance LAB"'],
                        capture_output=True)
 
 if __name__ == "__main__":
